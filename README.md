@@ -1,84 +1,87 @@
 # mdread
 
-> 轻量、本地优先、**只读**的 Markdown 桌面阅读器，基于 Tauri 2 构建。
+> 轻量、本地优先、**只读**的 Markdown 桌面阅读器。基于 Tauri 2 构建。
 
-![mdread 界面预览](screenshots/01-app-overview-v2.png)
+mdread 把本机的 Markdown 读成一本书：打开即读，界面退后，文档留下。
+不编辑、不联网、不上传、不装插件——文档内容、工作区和阅读偏好全部留在本机。
 
-mdread 专注于安全地阅读本地 Markdown，不提供编辑、账号、云同步、遥测上传或插件市场。文档内容、工作区和阅读偏好均保留在本机。
+产品定义见 [docs/PRODUCT.md](docs/PRODUCT.md)。
 
-## 当前版本能力
+## 界面
 
-### v1.2.3 发布说明
+![深色主题下的阅读界面](screenshots/02-reader-dark.png)
 
-- 顶部工具栏将“添加工作区”和“收藏”改为直接可见操作；低频功能收纳到简洁的“更多”菜单，减少操作路径和视觉杂乱。
-- 最近文件仅显示文件名；完整规范化路径可通过悬停查看，或右键 / `Shift+F10` 复制，不再展示 Windows `\\?\` 前缀。
-- 保留 v1.2.2 的稳定性修复：文档快速切换、远程图片设置竞态、独立文档授权释放、可取消搜索和窄窗口目录抽屉。
-- 正式支持的本地文档扩展名仅为 `.md` 与 `.markdown`；`.mdx`、`.mkdn`、`.mdown` 会被明确拒绝。
-- Windows v1.2.3 安装包**未签名**：Windows 可能显示安全提示，下载者应通过 Release 附带的 `SHA256SUMS.txt` 校验文件完整性。
-- Windows Release 同时提供安装包和便携版（`mdread_*_x64-portable.exe`）；便携版无需安装，适合已具备 WebView2 Runtime 的 Windows 系统。
+| 浅色主题 | 命令面板 |
+| --- | --- |
+| ![浅色主题](screenshots/01-reader-light.png) | ![命令面板](screenshots/03-command-palette.png) |
 
-### 阅读与导航
+## 核心原则
 
-- GitHub Flavored Markdown：表格、任务列表、删除线、代码块和图片。
-- highlight.js 代码高亮；每个代码块都提供“复制”按钮，不受文档标题数影响。
-- 稳定的右侧大纲：同名标题会生成唯一锚点；标题少于 3 个时不强制显示大纲。
-- 阅读进度、字体缩放（70%–180%）、5 套主题和 4 套字体样式；主题可跟随系统切换。
-- `Ctrl/Cmd+P` 与菜单共用浏览器原生打印流程，打印样式会隐藏应用界面、处理代码块换页、压缩图片，并在外链后附带 URL。
+| 原则 | 含义 |
+| --- | --- |
+| 只读 | 不写、不改、不删任何用户文件，因此也没有误操作风险 |
+| 本地优先 | 默认零网络请求；远程图片必须显式允许 |
+| 安静 | 阅读时没有弹窗与角标；低频功能收进命令面板 |
+| 安全边界 | 前端只能用"工作区 ID / 文档 ID / 相对路径"访问文件，后端逐次校验 |
+| 轻量 | 依赖少、启动快；主包约 88 KB，样式约 19 KB |
 
-### 工作区与会话
+## 功能
 
-- 多工作区、按需加载文件树、目录刷新和可重试的目录读取失败。
-- 搜索可找到未展开目录中的文件；输入 `content: 关键词` 可按需扫描 Markdown 正文。搜索不会改变原有文件夹折叠状态。
-- 最近文件、收藏、导航历史、上次文档、侧边栏宽度、主题、缩放和远程图片授权均在本机恢复。
-- 支持拖放 `.md` / `.markdown` 文件；最近文件与拖放文件会同步标题、历史记录与已展开的树选中状态。
+### 阅读
 
-### 安全与可靠性
+- GitHub Flavored Markdown：表格、任务列表、删除线、代码高亮、相对路径图片。
+- 每个代码块都有"复制"按钮；右侧大纲自动高亮当前章节。
+- 主题（跟随系统 / 浅色 / 深色 / 护眼）、字体（无衬线 / 衬线 / 等宽 / 紧凑）、字号 70%–180%、阅读宽度（窄 / 标准 / 宽）。
+- 阅读位置记忆：切走再回来，回到上次读到的位置；文件被外部修改时自动刷新且不跳回顶部。
+- 专注模式：一键隐藏侧栏、大纲、进度条，只留正文。
+- 文内查找：计数、上下跳转、高亮。
+- 打印 / 导出 PDF：自动隐藏界面，代码块不跨页截断，外链附带 URL。
 
-- Rust 后端维护工作区注册表与单文件授权表。读取、目录扫描和监听只接受工作区 ID / 文档 ID / 相对路径，而不是任意绝对路径。
-- 每一次路径解析都会 canonicalize，并拒绝路径穿越、工作区外符号链接与非 Markdown 扩展名。
-- 仅保留一个活动文档监听器；保存事件经过 220 ms 去抖。快速切换文档通过 `requestId` 实现 latest-wins，旧请求不能覆盖新内容。
-- 文档编码顺序：UTF-8 BOM → 严格 UTF-8 → GBK。GBK 回退或解码替换会在文档元信息中提示。
-- 默认阻止远程图片；可在菜单中对当前会话显式启用。危险图片协议、`file:`、`javascript:` 和未知链接协议均被拒绝。
-- `http` / `https` / `mailto` 链接使用系统默认应用打开（Tauri 官方 opener 插件）；最终 HTML 在主线程经过 DOMPurify 净化。
-- 超过 5 MiB 的内容搜索会跳过文件；超过 25 MiB 的文档需要用户确认后才读取。
+### 打开与导航
+
+- 打开方式：添加文件夹、打开单个文件、拖放 `.md` / `.markdown`、系统文件关联、命令行参数、第二次启动转交。
+- 文件树：多工作区、按需加载、刷新、失败重试；键盘方向键可完整导航。
+- 搜索：文件名搜索；`content: 关键词` 按需扫描正文（可取消，不改变目录折叠状态）。
+- 命令面板：一个入口完成打开文档与执行命令。
+- 最近文件、收藏、前进 / 后退历史、会话恢复。
+
+### 安全
+
+- Rust 后端维护工作区注册表与单文件授权表；读取、列目录、搜索、监听只接受授权引用，不接受任意绝对路径。
+- 每次路径解析都 canonicalize，拒绝路径穿越、工作区外符号链接与非 Markdown 扩展名（仅 `.md` / `.markdown`）。
+- 渲染结果在主线程经 DOMPurify 净化；远程图片默认阻止；外链仅允许 `http` / `https` / `mailto` 并交给系统浏览器。
+- 能力清单只授予对话框选择、打开外链、打印与改标题，**不授予任何文件写入**。
+- 文档编码顺序：UTF-8 BOM → 严格 UTF-8 → GBK（回退时在文档信息中提示）。
+- 超过 25 MiB 的文档需要确认后才读取；正文搜索跳过超过 5 MiB 的文件。
 
 ## 快捷键
 
 | 快捷键 | 操作 |
 | --- | --- |
-| `Ctrl/Cmd+O` | 添加工作区 |
-| `Ctrl/Cmd+B` | 显示/隐藏侧边栏 |
-| `Ctrl/Cmd+Shift+O` | 显示/隐藏大纲 |
-| `Ctrl/Cmd+P` | 打印 / 导出为 PDF |
-| `Ctrl/Cmd+=` / `Ctrl/Cmd+-` | 放大 / 缩小字体 |
-| `Ctrl/Cmd+0` | 重置字体缩放 |
-| `Alt+←` / `Alt+→` | 后退 / 前进历史 |
-| `Esc` | 清空搜索或关闭菜单 |
-
-文件树与大纲的按钮支持 Tab、Enter、Space、方向键、Home 和 End 键导航；所有主要控件都有焦点环与可读标签。
+| `Ctrl/Cmd+K` | 命令面板 |
+| `Ctrl/Cmd+O` | 添加文件夹 |
+| `Ctrl/Cmd+F` | 在文档中查找 |
+| `Ctrl/Cmd+P` | 打印 / 导出 PDF |
+| `Ctrl/Cmd+B` | 显示 / 隐藏侧栏 |
+| `Ctrl/Cmd+Shift+O` | 显示 / 隐藏目录 |
+| `Ctrl/Cmd+\` | 专注模式 |
+| `Ctrl/Cmd+=` / `Ctrl/Cmd+-` / `Ctrl/Cmd+0` | 放大 / 缩小 / 重置字号 |
+| `Alt+←` / `Alt+→` | 后退 / 前进 |
+| `Esc` | 关闭面板、清空搜索 |
 
 ## 从源码构建
 
-### 前置条件
-
-- Node.js 20（CI 使用此版本；Node.js 18+ 通常也可用）
-- Rust stable 工具链，含 `rustfmt` 与 `clippy`
-- Tauri 2 平台依赖
-  - Windows：Microsoft C++ Build Tools；安装包可使用 WebView2 在线引导程序。
-  - macOS：系统 WebKit。
-  - Linux：WebKitGTK 4.1、libappindicator3、librsvg2、patchelf（CI 的安装命令见工作流）。
+前置条件：Node.js 20+、Rust stable（含 `rustfmt`、`clippy`）、Tauri 2 平台依赖
+（Windows 需 Microsoft C++ Build Tools；macOS 用系统 WebKit；Linux 需 WebKitGTK 4.1、libappindicator3、librsvg2、patchelf）。
 
 ```bash
 npm ci
-npm run check             # 版本一致性 + TypeScript + Vite 生产构建
-npm run test:coverage     # Vitest + jsdom 覆盖率门禁
-npm run test:e2e          # Windows 桌面 WebdriverIO 冒烟 E2E（构建测试二进制）
-npm run generate:sbom     # 生成 CycloneDX 1.5 SBOM
-npm run generate:checksums # 为 release-assets 递归生成 SHA-256 清单
+npm run check          # 版本一致性 + TypeScript + Vite 生产构建
+npm run test:coverage  # Vitest + jsdom 覆盖率门禁
 
 cd src-tauri
 cargo fmt --check
-cargo clippy -- -D warnings
+cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
@@ -89,35 +92,50 @@ npm run tauri dev
 npm run tauri build
 ```
 
-Windows 默认使用轻量的 WebView2 bootstrapper；完全离线运行时建议另外分发离线 WebView2 Runtime 安装方案，而不是将大体积 Runtime 固定捆绑进所有安装包。
-
-## 质量门禁与发布
-
-- `.github/workflows/quality.yml`：Windows、macOS、Linux 三平台执行前端构建、单元测试与覆盖率、npm/RustSec 依赖审计、Rust fmt / clippy / test；Windows 额外执行嵌入式桌面 E2E 冒烟测试。
-- `.github/workflows/release.yml`：标签发布前重复执行质量门禁，由 Tauri Action 生成跨平台草稿安装包，并附加 CycloneDX SBOM 与覆盖全部归档 bundle 的 SHA-256 清单。
-- `scripts/check-version.cjs`：校验 `package.json`、`src-tauri/tauri.conf.json` 和 `src-tauri/Cargo.toml` 的版本一致性。`scripts/generate-sbom.cjs` 与 `scripts/generate-checksums.cjs` 可在本地复现发布清单。
-
 ## 项目结构
 
 ```text
 src/
-  main.ts            应用控制与菜单、会话、收藏、导航与系统打开事件
-  renderer.ts        安全 Markdown 渲染、请求竞态与文件监听生命周期
-  filetree.ts        工作区树、目录缓存、后端搜索与键盘导航
-  markdown-worker.ts Worker 内 Markdown 解析与高亮
-  system-open.ts     启动参数、single-instance 与系统文件打开
-  outline.ts         目录、代码复制、阅读进度
-  storage.ts         版本化本地状态与迁移
-  export-service.ts  单一打印/导出入口
-src-tauri/src/lib.rs 工作区授权、路径校验、读取、编码、搜索、监听
+  main.ts                  应用装配、命令注册、会话恢复
+  core/                    设置存储、路径、类型、IPC、图标、DOM 与文本工具
+  features/
+    document.ts            读取 → Worker 解析 → 净化 → 渲染，latest-wins 与文件监听
+    markdown.worker.ts     Worker 内的 Markdown 解析与语法高亮
+    markdown-sanitize.ts   DOMPurify 净化与链接 / 图片策略
+    workspace.ts           工作区树、搜索、文档清单
+    outline.ts             大纲与阅读进度
+    find.ts                文内查找
+    palette.ts             命令面板
+    appearance.ts          主题、字体、宽度、字号
+    shell.ts               侧栏、专注模式、快捷键、提示条
+    lists.ts               收藏与最近文件
+    history.ts             前进 / 后退
+    system-open.ts         系统文件关联与第二实例
+    dragdrop.ts            拖放打开
+    print.ts               打印 / 导出入口
+  styles/                  设计令牌、应用界面、Markdown、高亮、打印
+src-tauri/src/
+  lib.rs                   应用装配
+  commands.rs              Tauri 命令
+  registry.rs              工作区注册表与单文件授权（唯一授权边界）
+  paths.rs                 路径校验、编码解码、启动参数
+  search.rs                文件名 / 正文搜索与文档清单
+  watch.rs                 单活动文件监听（220 ms 去抖）
+  error.rs / model.rs      结构化错误与数据传输对象
 ```
+
+## 从 v1 升级
+
+- 首次启动会自动迁移 v1 的工作区、最近文件、收藏、主题、字体与缩放设置。
+- 主题精简为 4 种（跟随系统 / 浅色 / 深色 / 护眼）；Dracula 与 One Dark 迁移为深色。
+- 命令面板、文内查找、专注模式、阅读位置记忆为新增能力；原"更多"菜单中的功能都已进入命令面板。
 
 ## 已知边界
 
-- 本版本不包含编辑、云同步、账户、协作、遥测和持久化全文索引。
-- `content:` 搜索是可丢弃的按需扫描，而非搜索数据库；扫描只覆盖 Markdown 并跳过隐藏目录、`node_modules` 和超大文件。
-- 已提供 `.md` / `.markdown` 文件关联、启动参数处理、single-instance 文件转交、Worker 解析和 Windows 桌面 E2E 冒烟覆盖。
-- 代码签名、macOS 公证、正式自动更新服务与经过洁净系统验证的离线 WebView2 Runtime 分发需要发布证书、密钥、更新托管服务和对应系统环境；在这些外部条件具备前不会伪装为已启用，详见 [实施路线](docs/IMPLEMENTATION-ROADMAP.md)。
+- 不包含编辑、云同步、账户、协作、遥测与持久化全文索引。
+- `content:` 搜索是可丢弃的按需扫描，不是搜索数据库；只覆盖 Markdown，跳过隐藏目录、`node_modules` 与超大文件。
+- Windows 安装包未签名（尚无签名证书）；下载后请用 Release 附带的 `SHA256SUMS.txt` 校验。
+- v2 移除了仅用于 Windows 的 WebdriverIO 桌面 E2E（依赖重、无法在 macOS / Linux 运行），改为前端单元测试 + Rust 单元测试 + 三平台 CI 构建；桌面交互需按 [docs/PRODUCT.md](docs/PRODUCT.md) 的体验标准人工验收。
 
 ## 许可证
 

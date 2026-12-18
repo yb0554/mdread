@@ -1,376 +1,339 @@
-/** Application composition and user-facing reading workflow. */
+/** mdread entry point: wires the reading shell to its features. */
 
-import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
+import { open as openDialog } from '@tauri-apps/plugin-dialog';
 
+import { icon } from './core/icons';
+import { estimateReadingMinutes, formatBytes, formatDisplayPath, joinPath } from './core/paths';
 import {
-  appendFolder,
-  findWorkspaceDocument,
-  initializeFileTree,
-  onFileSelect,
-  pickFolder,
-  syncSelectedPath,
-} from './filetree';
-import { exportToPdf } from './export-service';
-import { formatDisplayPath, getPathFileName } from './path-display';
-import { initDragDrop } from './dragdrop';
-import { initHistory, pushHistory } from './history';
-import { initOutline, toggleOutline } from './outline';
-import { addRecent, clearRecent, initRecent } from './recent';
+  getSettings,
+  isFavorite,
+  pushRecent,
+  subscribeSettings,
+  toggleFavorite,
+  updateSettings,
+} from './core/settings';
+import { toAppError, type DocumentPayload, type FileSelection } from './core/types';
 import {
-  areRemoteImagesAllowed,
-  loadDocument,
-  loadFile,
-  onDocumentLoaded,
-  revealCurrentDocument,
-  setRemoteImagesAllowed,
-} from './renderer';
-import { initSearch } from './search';
-import { initShortcuts } from './shortcuts';
-import { selectMarkdownPath, type OpenDocumentsPayload } from './system-open';
-import { getAppState, updateAppState } from './storage';
-import {
-  getCurrentFont,
-  getCurrentThemePreference,
-  getFontOptions,
-  getThemeOptions,
-  initTheme,
+  FONT_OPTIONS,
+  THEME_OPTIONS,
+  WIDTH_OPTIONS,
+  cycleTheme,
+  initAppearance,
+  resetZoom,
   setFont,
   setTheme,
-} from './theme';
-import type { DocumentPayload, FileSelection } from './types';
+  setWidth,
+  zoom,
+} from './features/appearance';
+import { initDragDrop } from './features/dragdrop';
+import {
+  areRemoteImagesAllowed,
+  currentDocument,
+  currentPath,
+  initPositionTracking,
+  onDocumentLoaded,
+  openByPath,
+  openByRef,
+  revealCurrentDocument,
+  setRemoteImagesAllowed,
+  showIdleState,
+} from './features/document';
+import { closeFind, initFind, isFindOpen, openFind } from './features/find';
+import { goBack, goForward, initHistory, pushHistory } from './features/history';
+import { initLists } from './features/lists';
+import { initOutline, toggleOutline } from './features/outline';
+import {
+  closePalette,
+  initPalette,
+  invalidatePaletteDocuments,
+  isPaletteOpen,
+  openPalette,
+  type PaletteItem,
+} from './features/palette';
+import { printDocument } from './features/print';
+import { parseSearchQuery } from './features/search-query';
+import { initShell, initShortcuts, showToast, toggleFocus, toggleSidebar } from './features/shell';
+import { initSystemOpen } from './features/system-open';
+import {
+  addWorkspace,
+  findSelection,
+  initWorkspaceTree,
+  listAllDocuments,
+  onFileSelect,
+  search,
+  syncSelection,
+} from './features/workspace';
 
-let activePath: string | null = null;
-
-// The WDIO bridge is only bundled into the dedicated E2E build.
-if (import.meta.env.VITE_E2E === 'true') {
-  void import('@wdio/tauri-plugin');
-}
-
-window.addEventListener('DOMContentLoaded', async () => {
-  initTheme();
-  initToolbar();
-  initMenu();
-  initSearch();
-  initOutline();
-  setupSidebarResizer();
-
-  const fileTree = document.getElementById('file-tree');
-  if (!fileTree) return;
-  await initializeFileTree(fileTree);
-
-  onFileSelect((selection) => {
-    void openSelection(selection, { recordRecent: true, pushNavigation: true });
-  });
-
-  initShortcuts({ addWorkspace });
-  initHistory((path) => { void openPath(path); });
-  initRecent((path) => { void openPath(path, { recordRecent: false, pushNavigation: true }); });
-  void initDragDrop((path) => { void openPath(path, { recordRecent: true, pushNavigation: true }); });
-  renderFavorites();
-
-  onDocumentLoaded((payload) => updateDocumentMetadata(payload));
-
-  const openedBySystem = await initSystemOpenIntegration();
-  const lastDocument = getAppState().lastDocument;
-  if (!openedBySystem && lastDocument) {
-    // Await session restoration so it cannot race a user's first file-tree
-    // selection and repaint a stale document after the new request begins.
-    await openPath(lastDocument, { recordRecent: false, pushNavigation: false });
-  }
-  if (import.meta.env.VITE_E2E === 'true') {
-    document.documentElement.dataset.e2eReady = 'true';
-  }
-});
-
-interface OpenOptions {
+interface OpenIntent {
   recordRecent?: boolean;
   pushNavigation?: boolean;
 }
 
-async function openSelection(selection: FileSelection, options: OpenOptions = {}): Promise<boolean> {
-  const payload = await loadDocument(selection.documentRef);
-  if (!payload) return false;
-  activePath = selection.absolutePath;
-  await syncSelectedPath(selection.absolutePath);
-  finishOpen(selection.absolutePath, payload, options);
-  return true;
-}
+const isMac = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
+const mod = (keys: string): string => (isMac ? `⌘${keys}` : `Ctrl+${keys}`);
 
-async function openPath(path: string, options: OpenOptions = {}): Promise<boolean> {
-  const selection = findWorkspaceDocument(path);
-  if (selection) {
-    return openSelection(selection, options);
+function injectStaticIcons(): void {
+  const icons: Record<string, Parameters<typeof icon>[0]> = {
+    'add-workspace-btn': 'plus',
+    'favorite-toggle': 'star',
+    'palette-btn': 'command',
+    'outline-toggle': 'outline',
+    'focus-toggle': 'focus',
+    'outline-close': 'close',
+    'find-close': 'close',
+  };
+  for (const [id, name] of Object.entries(icons)) {
+    document.getElementById(id)?.appendChild(icon(name));
   }
-
-  const payload = await loadFile(path);
-  if (!payload) return false;
-  activePath = path;
-  await syncSelectedPath(path);
-  finishOpen(path, payload, options);
-  return true;
 }
 
-async function initSystemOpenIntegration(): Promise<boolean> {
-  await listen<OpenDocumentsPayload>('open-documents', (event) => {
-    void openSystemDocument(event.payload.paths);
-  });
+async function openSelection(selection: FileSelection, intent: OpenIntent = {}): Promise<void> {
+  const payload = await openByRef(selection.documentRef, { path: selection.absolutePath });
+  if (!payload) return;
+  await syncSelection(selection.absolutePath);
+  finishOpen(selection.absolutePath, intent);
+}
 
+async function openPath(path: string, intent: OpenIntent = {}): Promise<void> {
+  const selection = findSelection(path);
+  const payload = selection
+    ? await openByRef(selection.documentRef, { path })
+    : await openByPath(path);
+  if (!payload) return;
+  await syncSelection(path);
+  finishOpen(path, intent);
+}
+
+function finishOpen(path: string, intent: OpenIntent): void {
+  updateSettings({ lastDocument: path });
+  if (intent.recordRecent !== false) pushRecent(path);
+  if (intent.pushNavigation !== false) pushHistory(path);
+  syncFavoriteButton();
+}
+
+async function handleAddWorkspace(): Promise<void> {
   try {
-    const paths = await invoke<string[]>('take_initial_launch_paths');
-    return openSystemDocument(paths);
+    const workspace = await addWorkspace();
+    if (workspace) {
+      invalidatePaletteDocuments();
+      showToast(`已添加「${workspace.name}」`);
+    }
   } catch (error) {
-    console.warn('无法读取系统启动文件:', error);
-    return false;
+    showToast(toAppError(error).message, 'error');
   }
 }
 
-async function openSystemDocument(paths: readonly string[] | undefined): Promise<boolean> {
-  const path = selectMarkdownPath(paths);
-  if (!path) return false;
-  return openPath(path, { recordRecent: true, pushNavigation: true });
+async function handleOpenFile(): Promise<void> {
+  try {
+    const selected = await openDialog({
+      multiple: false,
+      filters: [{ name: 'Markdown', extensions: ['md', 'markdown'] }],
+    });
+    if (typeof selected === 'string') {
+      await openPath(selected, { recordRecent: true, pushNavigation: true });
+    }
+  } catch (error) {
+    showToast(toAppError(error).message, 'error');
+  }
 }
 
-function finishOpen(path: string, payload: DocumentPayload, options: OpenOptions): void {
-  updateAppState({ lastDocument: path });
-  if (options.recordRecent !== false) addRecent(path);
-  if (options.pushNavigation !== false) pushHistory(path);
-  updateDocumentMetadata(payload);
-  renderFavorites();
-  syncFavoriteToggle();
+function handleToggleFavorite(): void {
+  const path = currentPath();
+  if (!path) return;
+  const added = toggleFavorite(path);
+  showToast(added ? '已加入收藏' : '已取消收藏');
 }
 
-async function addWorkspace(): Promise<void> {
-  const workspace = await pickFolder();
-  if (workspace) appendFolder(workspace);
+function syncFavoriteButton(): void {
+  const button = document.getElementById('favorite-toggle') as HTMLButtonElement | null;
+  if (!button) return;
+  const path = currentPath();
+  const favorite = isFavorite(path);
+  button.disabled = !path;
+  button.classList.toggle('active', favorite);
+  button.setAttribute('aria-pressed', String(favorite));
+  button.title = favorite ? '取消收藏' : '收藏当前文档';
+  button.setAttribute('aria-label', button.title);
 }
 
-function updateDocumentMetadata(payload: DocumentPayload): void {
+function renderMeta(payload: DocumentPayload, path: string): void {
   const meta = document.getElementById('document-meta');
   if (!meta) return;
-  const size = formatBytes(payload.byteSize);
-  const minutes = Math.max(1, Math.ceil(payload.content.trim().split(/\s+/).filter(Boolean).length / 220));
-  const path = formatDisplayPath(activePath ?? payload.name);
-  meta.textContent = `${path} · ${size} · 预计阅读 ${minutes} 分钟${payload.warnings.length ? ` · ${payload.warnings.join('；')}` : ''}`;
-  meta.title = path;
+  const displayPath = formatDisplayPath(path);
+  meta.replaceChildren(document.createTextNode([
+    displayPath,
+    formatBytes(payload.byteSize),
+    `约 ${estimateReadingMinutes(payload.content)} 分钟`,
+  ].join('  ·  ')));
+  for (const warning of payload.warnings) {
+    const note = document.createElement('span');
+    note.className = 'meta-warning';
+    note.textContent = warning;
+    meta.appendChild(note);
+  }
+  meta.title = displayPath;
+  meta.hidden = false;
 }
 
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
+function initSearchBox(): void {
+  const input = document.getElementById('file-search') as HTMLInputElement | null;
+  if (!input) return;
+  input.title = '按文件名搜索；输入 content: 关键词 可扫描 Markdown 正文';
+  let timer: number | null = null;
+  input.addEventListener('input', () => {
+    if (timer !== null) window.clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      timer = null;
+      const { query, mode } = parseSearchQuery(input.value);
+      void search(query, mode);
+    }, 250);
+  });
+  input.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    input.value = '';
+    void search('', 'filename');
+    input.blur();
+  });
 }
 
-function renderFavorites(): void {
-  const container = document.getElementById('favorite-files');
-  if (!container) return;
-  const favorites = getAppState().favorites;
-  container.replaceChildren();
-  container.hidden = favorites.length === 0;
-  if (favorites.length === 0) return;
+function labelOf<T extends string>(options: { value: T; label: string }[], value: T): string {
+  return options.find((option) => option.value === value)?.label ?? value;
+}
 
-  const heading = document.createElement('div');
-  heading.className = 'recent-header';
-  heading.textContent = '收藏';
-  container.appendChild(heading);
+function commands(): PaletteItem[] {
+  const settings = getSettings();
+  const hasDocument = Boolean(currentDocument());
+  const item = (
+    id: string,
+    title: string,
+    run: () => void | Promise<void>,
+    extra: Partial<PaletteItem> = {},
+  ): PaletteItem => ({ id, title, group: 'command', run, ...extra });
 
-  for (const path of favorites.slice(0, 10)) {
-    const item = document.createElement('button');
-    item.type = 'button';
-    item.className = 'recent-item';
-    item.title = path;
-    const icon = document.createElement('span');
-    icon.className = 'recent-icon';
-    icon.textContent = '★';
-    icon.setAttribute('aria-hidden', 'true');
-    const label = document.createElement('span');
-    label.className = 'recent-label';
-    label.textContent = getPathFileName(path);
-    item.append(icon, label);
-    item.addEventListener('click', () => { void openPath(path, { recordRecent: true, pushNavigation: true }); });
-    container.appendChild(item);
+  return [
+    item('add-workspace', '添加文件夹', handleAddWorkspace, { glyph: 'plus', shortcut: mod('O') }),
+    item('open-file', '打开文件…', handleOpenFile, { glyph: 'file' }),
+    item('find', '在文档中查找', openFind, { glyph: 'search', shortcut: mod('F') }),
+    item('print', '打印 / 导出 PDF', printDocument, { glyph: 'print', shortcut: mod('P') }),
+    item('reveal', '在文件管理器中显示当前文档', async () => {
+      if (!hasDocument) {
+        showToast('当前没有打开的文档');
+        return;
+      }
+      await revealCurrentDocument().catch((error: unknown) => showToast(toAppError(error).message, 'error'));
+    }, { glyph: 'external' }),
+    item('favorite', isFavorite(currentPath()) ? '取消收藏当前文档' : '收藏当前文档', handleToggleFavorite, { glyph: 'star' }),
+    item('theme-cycle', `切换主题（当前：${labelOf(THEME_OPTIONS, settings.theme)}）`, () => {
+      const next = cycleTheme();
+      showToast(`主题：${labelOf(THEME_OPTIONS, next)}`);
+    }),
+    ...THEME_OPTIONS.map((option) => item(`theme-${option.value}`, `主题：${option.label}`, () => setTheme(option.value))),
+    ...FONT_OPTIONS.map((option) => item(`font-${option.value}`, `字体：${option.label}`, () => setFont(option.value))),
+    ...WIDTH_OPTIONS.map((option) => item(`width-${option.value}`, `阅读宽度：${option.label}`, () => setWidth(option.value))),
+    item('zoom-in', '放大字号', () => zoom(1), { shortcut: mod('=') }),
+    item('zoom-out', '缩小字号', () => zoom(-1), { shortcut: mod('-') }),
+    item('zoom-reset', '重置字号', resetZoom, { shortcut: mod('0') }),
+    item('sidebar', '显示 / 隐藏侧栏', () => toggleSidebar(), { glyph: 'sidebar', shortcut: mod('B') }),
+    item('outline', '显示 / 隐藏目录', () => toggleOutline(), { glyph: 'outline', shortcut: isMac ? '⇧⌘O' : 'Ctrl+Shift+O' }),
+    item('focus', '专注模式', () => toggleFocus(), { glyph: 'focus', shortcut: isMac ? '⌘\\' : 'Ctrl+\\' }),
+    item('back', '后退', goBack, { glyph: 'back', shortcut: 'Alt+←' }),
+    item('forward', '前进', goForward, { glyph: 'forward', shortcut: 'Alt+→' }),
+    item('remote-images', areRemoteImagesAllowed() ? '禁止远程图片' : '允许远程图片', () => {
+      void setRemoteImagesAllowed(!areRemoteImagesAllowed()).then(() => {
+        showToast(areRemoteImagesAllowed() ? '已允许远程图片' : '已阻止远程图片');
+      });
+    }, { glyph: 'image' }),
+    item('clear-recent', '清空最近文件', () => { updateSettings({ recent: [] }); }),
+  ];
+}
+
+async function documentItems(): Promise<PaletteItem[]> {
+  const documents = await listAllDocuments();
+  return documents.map(({ workspace, document }) => ({
+    id: `${workspace.id}:${document.relativePath}`,
+    title: document.name,
+    subtitle: `${workspace.name} / ${document.relativePath}`,
+    glyph: 'file' as const,
+    group: 'document' as const,
+    run: () => openSelection({
+      documentRef: document.documentRef,
+      absolutePath: joinPath(workspace.path, document.relativePath),
+    }, { recordRecent: true, pushNavigation: true }),
+  }));
+}
+
+function handleActionClick(event: MouseEvent): void {
+  const target = (event.target as HTMLElement).closest<HTMLElement>('[data-action]');
+  if (!target) return;
+  switch (target.dataset.action) {
+    case 'add-workspace': void handleAddWorkspace(); break;
+    case 'open-palette': openPalette(); break;
+    case 'toggle-favorite': handleToggleFavorite(); break;
+    case 'toggle-outline': toggleOutline(); break;
+    case 'toggle-focus': toggleFocus(); break;
+    default:
   }
 }
 
-function toggleFavorite(): void {
-  if (!activePath) return;
-  const state = getAppState();
-  const exists = state.favorites.includes(activePath);
-  updateAppState({
-    favorites: exists ? state.favorites.filter((path) => path !== activePath) : [activePath, ...state.favorites].slice(0, 100),
+async function bootstrap(): Promise<void> {
+  injectStaticIcons();
+  initAppearance();
+  initShell();
+  initFind();
+  initOutline();
+  initSearchBox();
+  initPositionTracking();
+  initLists({ open: (path) => { void openPath(path, { recordRecent: true, pushNavigation: true }); } });
+  initHistory((path) => { void openPath(path, { recordRecent: false, pushNavigation: false }); });
+  initPalette({ commands, documents: documentItems });
+  // Register the OS file listener before anything can be delivered.
+  const systemOpen = initSystemOpen((path) => {
+    void openPath(path, { recordRecent: true, pushNavigation: true });
   });
-  renderFavorites();
-  syncFavoriteToggle();
-  const popup = document.getElementById('menu-popup');
-  if (popup) buildMenuContent(popup);
-}
-
-function initToolbar(): void {
-  const addWorkspaceButton = document.getElementById('add-workspace-btn');
-  const favoriteButton = document.getElementById('favorite-toggle-btn');
-  addWorkspaceButton?.addEventListener('click', () => { void addWorkspace(); });
-  favoriteButton?.addEventListener('click', toggleFavorite);
-  syncFavoriteToggle();
-}
-
-function syncFavoriteToggle(): void {
-  const button = document.getElementById('favorite-toggle-btn') as HTMLButtonElement | null;
-  const icon = button?.querySelector('.toolbar-icon');
-  if (!button) return;
-
-  const isFavorite = Boolean(activePath && getAppState().favorites.includes(activePath));
-  button.disabled = !activePath;
-  button.classList.toggle('is-active', isFavorite);
-  button.setAttribute('aria-pressed', String(isFavorite));
-  button.setAttribute('aria-label', isFavorite ? '取消收藏当前文档' : '收藏当前文档');
-  button.title = isFavorite ? '取消收藏当前文档' : '收藏当前文档';
-  if (icon) icon.textContent = isFavorite ? '★' : '☆';
-}
-
-function initMenu(): void {
-  const menuBtn = document.getElementById('menu-btn');
-  const popup = document.getElementById('menu-popup');
-  if (!menuBtn || !popup) return;
-  menuBtn.setAttribute('aria-expanded', 'false');
-  menuBtn.setAttribute('aria-controls', 'menu-popup');
-  buildMenuContent(popup);
-
-  menuBtn.addEventListener('click', (event) => {
-    event.stopPropagation();
-    const open = popup.classList.toggle('hidden') === false;
-    menuBtn.setAttribute('aria-expanded', String(open));
-    if (open) popup.querySelector<HTMLElement>('button:not(:disabled), summary')?.focus();
+  document.addEventListener('click', handleActionClick);
+  subscribeSettings(syncFavoriteButton);
+  onDocumentLoaded((payload, path) => {
+    renderMeta(payload, path);
+    syncFavoriteButton();
   });
-  popup.addEventListener('click', (event) => event.stopPropagation());
-  document.addEventListener('click', () => hidePopup());
+
+  initShortcuts({
+    'add-workspace': () => { void handleAddWorkspace(); },
+    'command-palette': () => (isPaletteOpen() ? closePalette() : openPalette()),
+    find: openFind,
+    print: printDocument,
+    'toggle-sidebar': () => toggleSidebar(),
+    'toggle-outline': () => toggleOutline(),
+    'toggle-focus': () => toggleFocus(),
+    'zoom-in': () => zoom(1),
+    'zoom-out': () => zoom(-1),
+    'zoom-reset': resetZoom,
+    back: goBack,
+    forward: goForward,
+  });
+
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') hidePopup();
+    if (event.key !== 'Escape') return;
+    if (isPaletteOpen()) closePalette();
+    else if (isFindOpen()) closeFind();
+    else if (getSettings().focus) toggleFocus(false);
   });
-}
 
-function buildMenuContent(popup: HTMLElement): void {
-  popup.replaceChildren();
-  popup.setAttribute('role', 'dialog');
-  popup.setAttribute('aria-label', '更多选项');
+  const tree = document.getElementById('file-tree');
+  if (!tree) return;
+  await initWorkspaceTree(tree);
+  onFileSelect((selection) => { void openSelection(selection, { recordRecent: true, pushNavigation: true }); });
+  void initDragDrop((path) => { void openPath(path, { recordRecent: true, pushNavigation: true }); });
 
-  popup.appendChild(createMenuLabel('文档'));
-  popup.appendChild(createMenuItem('在文件管理器中显示', () => { void revealCurrentDocument(); }, !activePath));
-  popup.appendChild(createMenuItem('显示 / 隐藏目录', () => toggleOutline()));
-  popup.appendChild(createMenuItem('打印 / 导出 PDF', exportToPdf));
-
-  popup.appendChild(createMenuSeparator());
-  popup.appendChild(createMenuLabel('阅读'));
-  popup.appendChild(createMenuItem(
-    areRemoteImagesAllowed() ? '禁止远程图片' : '允许远程图片',
-    () => { void setRemoteImagesAllowed(!areRemoteImagesAllowed()).then(() => buildMenuContent(popup)); },
-  ));
-
-  popup.appendChild(createMenuSeparator());
-  popup.appendChild(createAppearanceDisclosure());
-
-  popup.appendChild(createMenuSeparator());
-  popup.appendChild(createMenuItem('清空最近文件', clearRecent));
-}
-
-function createMenuItem(text: string, onClick: () => void, disabled = false): HTMLButtonElement {
-  const item = document.createElement('button');
-  item.type = 'button';
-  item.className = 'menu-item';
-  item.textContent = text;
-  item.disabled = disabled;
-  item.addEventListener('click', (event) => {
-    event.stopPropagation();
-    onClick();
-    hidePopup();
-  });
-  return item;
-}
-
-function createMenuOption(text: string, active: boolean, onClick: () => void): HTMLButtonElement {
-  const item = createMenuItem(`${active ? '✓ ' : ''}${text}`, onClick);
-  item.classList.add('menu-option');
-  item.setAttribute('aria-pressed', String(active));
-  return item;
-}
-
-function createAppearanceDisclosure(): HTMLDetailsElement {
-  const disclosure = document.createElement('details');
-  disclosure.className = 'menu-disclosure';
-  const summary = document.createElement('summary');
-  summary.textContent = `外观 · ${getThemeOptions().find((option) => option.value === getCurrentThemePreference())?.label ?? '主题'} / ${getFontOptions().find((option) => option.value === getCurrentFont())?.label ?? '字体'}`;
-  disclosure.appendChild(summary);
-
-  const content = document.createElement('div');
-  content.className = 'menu-disclosure-content';
-  const themeLabel = createMenuLabel('主题');
-  themeLabel.classList.add('menu-disclosure-label');
-  content.appendChild(themeLabel);
-  for (const option of getThemeOptions()) {
-    content.appendChild(createMenuOption(option.label, option.value === getCurrentThemePreference(), () => {
-      setTheme(option.value);
-      buildMenuContent(document.getElementById('menu-popup') as HTMLElement);
-    }));
+  const openedBySystem = await systemOpen;
+  const lastDocument = getSettings().lastDocument;
+  if (!openedBySystem && lastDocument) {
+    // Await restoration so it cannot race a first file-tree selection and
+    // repaint a stale document afterwards.
+    await openPath(lastDocument, { recordRecent: false, pushNavigation: false });
+  } else if (!openedBySystem && !lastDocument) {
+    showIdleState();
   }
-
-  const fontLabel = createMenuLabel('字体');
-  fontLabel.classList.add('menu-disclosure-label');
-  content.appendChild(fontLabel);
-  for (const option of getFontOptions()) {
-    content.appendChild(createMenuOption(option.label, option.value === getCurrentFont(), () => {
-      setFont(option.value);
-      buildMenuContent(document.getElementById('menu-popup') as HTMLElement);
-    }));
-  }
-  disclosure.appendChild(content);
-  return disclosure;
 }
 
-function createMenuLabel(text: string): HTMLElement {
-  const label = document.createElement('div');
-  label.className = 'menu-label';
-  label.textContent = text;
-  return label;
-}
-
-function createMenuSeparator(): HTMLElement {
-  const separator = document.createElement('div');
-  separator.className = 'menu-separator';
-  separator.setAttribute('role', 'separator');
-  return separator;
-}
-
-function hidePopup(): void {
-  const popup = document.getElementById('menu-popup');
-  const button = document.getElementById('menu-btn');
-  popup?.classList.add('hidden');
-  button?.setAttribute('aria-expanded', 'false');
-}
-
-function setupSidebarResizer(): void {
-  const resizer = document.getElementById('sidebar-resizer');
-  const sidebar = document.getElementById('sidebar');
-  if (!resizer || !sidebar) return;
-
-  const savedWidth = getAppState().sidebarWidth;
-  if (savedWidth && savedWidth >= 200 && savedWidth <= 500) sidebar.style.width = `${savedWidth}px`;
-
-  let resizing = false;
-  resizer.addEventListener('mousedown', (event) => {
-    resizing = true;
-    document.body.style.cursor = 'col-resize';
-    document.body.style.userSelect = 'none';
-    event.preventDefault();
-  });
-  document.addEventListener('mousemove', (event) => {
-    if (!resizing) return;
-    const width = Math.max(200, Math.min(500, event.clientX));
-    sidebar.style.width = `${width}px`;
-  });
-  document.addEventListener('mouseup', () => {
-    if (!resizing) return;
-    resizing = false;
-    document.body.style.cursor = '';
-    document.body.style.userSelect = '';
-    updateAppState({ sidebarWidth: sidebar.getBoundingClientRect().width });
-  });
-}
+void bootstrap();

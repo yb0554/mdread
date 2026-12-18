@@ -1,96 +1,81 @@
 /* ============================================================
- * mdread 打印样式 — 仅保留 Markdown 正文，隐藏所有 UI chrome
+ * Print / PDF export: only the document survives.
  * ============================================================ */
 
 @media print {
-  /* === 隐藏所有非内容 UI 元素 === */
   #sidebar,
   #sidebar-resizer,
-  #reading-progress,
   #outline,
-  #empty-state {
-    display: none !important;
-  }
-
-  /* === 重置布局容器 === */
-  #app {
-    display: block !important;
-  }
-
-  #content {
-    overflow: visible !important;
-    height: auto !important;
-    width: 100% !important;
-    background-color: #ffffff !important;
-  }
-
-  /* === 强制浅色输出（覆盖深色主题） === */
-  body {
-    background-color: #ffffff !important;
-    color: #000000 !important;
-  }
-
-  /* === Markdown 内容容器调整为打印友好 === */
-  #markdown-content {
-    max-width: none !important;
-    margin: 0 !important;
-    padding: 20px 40px !important;
-    color: #000000 !important;
-    background: #ffffff !important;
-  }
-
-  /* === 强制打印背景色（代码块、引用块等需保留配色） === */
-  * {
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
-  }
-
-  /* === 代码块：避免跨页截断 + 自动换行 === */
-  #markdown-content pre {
-    white-space: pre-wrap !important;
-    word-wrap: break-word !important;
-    page-break-inside: avoid;
-  }
-
-  /* === 标题不与后续内容分离 === */
-  #markdown-content h1,
-  #markdown-content h2,
-  #markdown-content h3 {
-    page-break-after: avoid;
-  }
-
-  /* === 图片避免跨页截断 === */
-  #markdown-content img {
-    page-break-inside: avoid;
-  }
-
-  /* === 表格避免跨页截断 === */
-  #markdown-content table {
-    page-break-inside: avoid;
-    display: table !important;
-  }
-
-  /* === 隐藏代码块复制按钮（如存在） === */
+  #content-tools,
+  #find-bar,
+  #reading-progress,
+  #empty-state,
+  #document-meta,
+  #palette,
+  #toast,
   .copy-btn {
     display: none !important;
   }
-}
 
-/* Exporting should present only document content. */
-@media print {
-  #document-meta { display: none !important; }
+  html,
+  body {
+    height: auto;
+    overflow: visible;
+    background: #fff !important;
+    color: #000 !important;
+  }
 
-  @page { margin: 14mm; }
+  #app,
+  #main,
+  #content {
+    display: block;
+    height: auto;
+    overflow: visible;
+    padding: 0;
+    background: #fff !important;
+  }
 
-  #markdown-content img {
-    max-width: 100% !important;
-    height: auto !important;
+  #markdown-content {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    color: #000 !important;
+  }
+
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  #markdown-content pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    break-inside: avoid;
+  }
+
+  #markdown-content h1,
+  #markdown-content h2,
+  #markdown-content h3 {
+    break-after: avoid;
+  }
+
+  #markdown-content img,
+  #markdown-content table {
+    break-inside: avoid;
+  }
+
+  #markdown-content table {
+    display: table;
   }
 
   #markdown-content a[href^="http"]::after {
     content: " (" attr(href) ")";
-    color: #444 !important;
+    color: #444;
     font-size: 9pt;
     overflow-wrap: anywhere;
+  }
+
+  @page {
+    margin: 16mm;
   }
 }

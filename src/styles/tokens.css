@@ -1,0 +1,134 @@
+/* ============================================================
+ * mdread design tokens
+ * One place for colour, type, spacing and motion. Themes only
+ * override tokens; components never hard-code colours.
+ * ============================================================ */
+
+:root {
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --font-serif: "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", Georgia,
+    "Times New Roman", serif;
+  --font-mono: "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, Consolas,
+    "Courier New", monospace;
+
+  --font-body: var(--font-sans);
+  --line-height: 1.75;
+  --font-scale: 1;
+  --reading-width: 46rem;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --transition: 140ms ease;
+}
+
+/* === Light (default) === */
+:root,
+[data-theme="light"] {
+  --bg: #fcfcfd;
+  --bg-elevated: #ffffff;
+  --bg-sidebar: #f6f7f9;
+  --bg-hover: #eef0f4;
+  --bg-active: #e6ebff;
+  --text: #1c2130;
+  --text-muted: #5c6677;
+  --text-faint: #8b94a5;
+  --border: #e3e6ec;
+  --accent: #4c5fd7;
+  --accent-contrast: #ffffff;
+  --danger: #b3261e;
+  --code-bg: #f4f6f9;
+  --code-border: #e2e6ee;
+  --mark-bg: #ffe58a;
+  --mark-current: #ffb347;
+  --shadow: 0 14px 44px rgba(15, 23, 42, 0.14);
+
+  --hl-keyword: #8250df;
+  --hl-string: #0a7d55;
+  --hl-number: #b5540a;
+  --hl-title: #1f6feb;
+  --hl-comment: #8b94a5;
+  --hl-meta: #5c6677;
+}
+
+/* === Dark === */
+[data-theme="dark"] {
+  --bg: #14161b;
+  --bg-elevated: #1b1e25;
+  --bg-sidebar: #171a20;
+  --bg-hover: #22262f;
+  --bg-active: #283057;
+  --text: #e7eaf0;
+  --text-muted: #a3acbd;
+  --text-faint: #727c8f;
+  --border: #2a2f3a;
+  --accent: #8ea2ff;
+  --accent-contrast: #10131a;
+  --danger: #ff8a80;
+  --code-bg: #1a1d24;
+  --code-border: #2b303b;
+  --mark-bg: #6b5a12;
+  --mark-current: #b58900;
+  --shadow: 0 18px 52px rgba(0, 0, 0, 0.5);
+
+  --hl-keyword: #c4a7ff;
+  --hl-string: #7ee0b0;
+  --hl-number: #ffab70;
+  --hl-title: #79c0ff;
+  --hl-comment: #727c8f;
+  --hl-meta: #a3acbd;
+}
+
+/* === Sepia === */
+[data-theme="sepia"] {
+  --bg: #f7f1e3;
+  --bg-elevated: #fbf6ea;
+  --bg-sidebar: #f1e9d8;
+  --bg-hover: #e8dfca;
+  --bg-active: #dccfae;
+  --text: #4b3f33;
+  --text-muted: #7c6d5d;
+  --text-faint: #a39583;
+  --border: #ddd1b8;
+  --accent: #8a5a2b;
+  --accent-contrast: #fffaf0;
+  --danger: #9c2f1f;
+  --code-bg: #f0e7d3;
+  --code-border: #dcd0b6;
+  --mark-bg: #f0d98c;
+  --mark-current: #e0b04a;
+  --shadow: 0 14px 44px rgba(75, 63, 51, 0.18);
+
+  --hl-keyword: #7a3e9c;
+  --hl-string: #3d6b2c;
+  --hl-number: #9a4d12;
+  --hl-title: #2a5d8f;
+  --hl-comment: #a39583;
+  --hl-meta: #7c6d5d;
+}
+
+/* === Typography and measure === */
+[data-font="sans"] {
+  --font-body: var(--font-sans);
+  --line-height: 1.75;
+}
+
+[data-font="serif"] {
+  --font-body: var(--font-serif);
+  --line-height: 1.9;
+}
+
+[data-font="mono"] {
+  --font-body: var(--font-mono);
+  --line-height: 1.65;
+}
+
+[data-font="compact"] {
+  --font-body: var(--font-sans);
+  --line-height: 1.5;
+}
+
+[data-width="narrow"] { --reading-width: 36rem; }
+[data-width="standard"] { --reading-width: 46rem; }
+[data-width="wide"] { --reading-width: 60rem; }
