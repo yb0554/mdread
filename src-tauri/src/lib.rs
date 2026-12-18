@@ -13,13 +13,18 @@ mod search;
 mod watch;
 
 use std::path::Path;
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
-use tauri::{Emitter, Manager, RunEvent};
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+use tauri::RunEvent;
+use tauri::{Emitter, Manager};
 
 use crate::model::OpenDocumentsEvent;
-use crate::paths::{collect_markdown_launch_paths, is_markdown};
+use crate::paths::collect_markdown_launch_paths;
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+use crate::paths::is_markdown;
 use crate::registry::WorkspaceRegistry;
 use crate::search::SearchState;
 use crate::watch::WatchState;
@@ -27,6 +32,7 @@ use crate::watch::WatchState;
 #[derive(Default)]
 struct LaunchState {
     initial_paths: Mutex<Vec<String>>,
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
     frontend_ready: AtomicBool,
 }
 
@@ -36,6 +42,7 @@ fn take_initial_launch_paths(
 ) -> error::AppResult<Vec<String>> {
     // From now on the OS delivers files as events instead of queueing them
     // here, so nothing can be lost between launch and startup.
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
     state.frontend_ready.store(true, Ordering::SeqCst);
     let mut paths = state
         .initial_paths
@@ -45,6 +52,7 @@ fn take_initial_launch_paths(
 }
 
 /// macOS delivers "open these files" through an AppleEvent, not argv.
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 fn markdown_paths_from_urls(urls: &[tauri::Url]) -> Vec<String> {
     urls.iter()
         .filter_map(|url| url.to_file_path().ok())
@@ -53,6 +61,7 @@ fn markdown_paths_from_urls(urls: &[tauri::Url]) -> Vec<String> {
         .collect()
 }
 
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 fn deliver_os_paths(app: &tauri::AppHandle, paths: Vec<String>) {
     if paths.is_empty() {
         return;
@@ -98,6 +107,7 @@ pub fn run() {
         .manage(SearchState::default())
         .manage(LaunchState {
             initial_paths: Mutex::new(initial_paths),
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
             frontend_ready: AtomicBool::new(false),
         })
         .invoke_handler(tauri::generate_handler![
@@ -119,8 +129,15 @@ pub fn run() {
         .expect("error while running mdread");
 
     app.run(|app, event| {
-        if let RunEvent::Opened { urls, .. } = event {
-            deliver_os_paths(app, markdown_paths_from_urls(&urls));
+        #[cfg(any(target_os = "macos", target_os = "ios"))]
+        {
+            if let RunEvent::Opened { urls, .. } = event {
+                deliver_os_paths(app, markdown_paths_from_urls(&urls));
+            }
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+        {
+            let _ = (app, event);
         }
     });
 }
