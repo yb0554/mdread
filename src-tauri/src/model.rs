@@ -78,8 +78,48 @@ pub struct WorkspaceDocument {
     pub relative_path: String,
 }
 
+/// A document that exists only in memory (stdin, clipboard or a benchmark).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct OpenDocumentsEvent {
-    pub paths: Vec<String>,
+pub struct StdinDocument {
+    pub name: String,
+    pub content: String,
+    pub encoding: String,
+    pub byte_size: u64,
+    pub warnings: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LaunchPayload {
+    pub files: Vec<String>,
+    pub directories: Vec<String>,
+    pub pending: Vec<String>,
+    pub stdin: Option<StdinDocument>,
+    pub watch: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipboardReadEvent {
+    pub document: Option<StdinDocument>,
+    pub error: Option<crate::error::AppError>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HotkeyStatus {
+    pub shortcut: String,
+    pub enabled: bool,
+    pub registered: bool,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QuickLookStatus {
+    pub supported: bool,
+    pub installed: bool,
+    pub path: Option<String>,
+    pub message: String,
 }

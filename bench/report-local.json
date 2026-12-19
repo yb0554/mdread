@@ -1,0 +1,350 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-19T07:20:22.876Z",
+  "profile": "local",
+  "environment": {
+    "platform": "darwin",
+    "release": "25.6.0",
+    "architecture": "arm64",
+    "cpu": "Apple M4",
+    "logicalCores": 10,
+    "totalMemoryGb": 16,
+    "node": "v22.23.5",
+    "chrome": "Google Chrome 159.0.8154.108"
+  },
+  "consoleErrors": [],
+  "results": [
+    {
+      "name": "small",
+      "load": {
+        "totalChunks": 51,
+        "mountedChunks": 2,
+        "cachedChunks": 2,
+        "measuredChunks": 2,
+        "totalHeight": 48000.9,
+        "visibleStart": 0,
+        "visibleEnd": 2,
+        "firstPaintMs": 118.5,
+        "openMs": 118.5,
+        "prepareMs": 20.800000000745058,
+        "contentChars": 38323,
+        "virtual": true,
+        "headingCount": 104,
+        "scrollHeight": 48125,
+        "wallMs": 119.80000000074506,
+        "browserBytes": 64675
+      },
+      "jumpMs": 28.099999997764826,
+      "jump65Ms": 27.799999997019768,
+      "jumpTailMs": 28.099999997764826,
+      "jumpVisibleRatio": 0.6372549019607843,
+      "statsAfterJump": {
+        "totalChunks": 51,
+        "mountedChunks": 3,
+        "cachedChunks": 5,
+        "measuredChunks": 5,
+        "totalHeight": 48385.8,
+        "visibleStart": 31,
+        "visibleEnd": 34,
+        "firstPaintMs": 118.5,
+        "openMs": 118.5,
+        "prepareMs": 20.800000000745058,
+        "contentChars": 38323,
+        "virtual": true,
+        "headingCount": 104,
+        "scrollHeight": 48510
+      },
+      "statsAfterTail": {
+        "totalChunks": 51,
+        "mountedChunks": 2,
+        "cachedChunks": 7,
+        "measuredChunks": 7,
+        "totalHeight": 48599.40000000001,
+        "visibleStart": 49,
+        "visibleEnd": 51,
+        "firstPaintMs": 118.5,
+        "openMs": 118.5,
+        "prepareMs": 20.800000000745058,
+        "contentChars": 38323,
+        "virtual": true,
+        "headingCount": 104,
+        "scrollHeight": 48723
+      },
+      "find": {
+        "matches": 1,
+        "total": 1,
+        "truncated": false,
+        "workerMs": 1,
+        "wallMs": 1
+      },
+      "scroll": {
+        "samples": 45,
+        "averageMs": 16.519999999966885,
+        "p95Ms": 17.5,
+        "maxMs": 17.5,
+        "mountedChunks": 2,
+        "maxMountedChunks": 4
+      },
+      "memory": {
+        "mainHeapMb": 2.3069801330566406,
+        "nodes": 597,
+        "documents": 3
+      },
+      "correctness": {
+        "loaded": true,
+        "lines": 1743,
+        "bytes": 64675
+      },
+      "failures": []
+    },
+    {
+      "name": "medium",
+      "load": {
+        "totalChunks": 8185,
+        "mountedChunks": 2,
+        "cachedChunks": 2,
+        "measuredChunks": 2,
+        "totalHeight": 7628944.9,
+        "visibleStart": 0,
+        "visibleEnd": 2,
+        "firstPaintMs": 747.1000000014901,
+        "openMs": 747.1000000014901,
+        "prepareMs": 663.0999999977648,
+        "contentChars": 6269135,
+        "virtual": true,
+        "headingCount": 16372,
+        "scrollHeight": 7629069,
+        "wallMs": 769.8000000007451,
+        "browserBytes": 10484497
+      },
+      "jumpMs": 29.699999999254942,
+      "jump65Ms": 28.100000001490116,
+      "jumpTailMs": 29.699999999254942,
+      "jumpVisibleRatio": 0.6499694563225412,
+      "statsAfterJump": {
+        "totalChunks": 8185,
+        "mountedChunks": 4,
+        "cachedChunks": 6,
+        "measuredChunks": 6,
+        "totalHeight": 7629458.1,
+        "visibleStart": 5318,
+        "visibleEnd": 5322,
+        "firstPaintMs": 747.1000000014901,
+        "openMs": 747.1000000014901,
+        "prepareMs": 663.0999999977648,
+        "contentChars": 6269135,
+        "virtual": true,
+        "headingCount": 16372,
+        "scrollHeight": 7629582
+      },
+      "statsAfterTail": {
+        "totalChunks": 8185,
+        "mountedChunks": 2,
+        "cachedChunks": 8,
+        "measuredChunks": 8,
+        "totalHeight": 7629671.699999999,
+        "visibleStart": 8183,
+        "visibleEnd": 8185,
+        "firstPaintMs": 747.1000000014901,
+        "openMs": 747.1000000014901,
+        "prepareMs": 663.0999999977648,
+        "contentChars": 6269135,
+        "virtual": true,
+        "headingCount": 16372,
+        "scrollHeight": 7629796
+      },
+      "find": {
+        "matches": 1,
+        "total": 1,
+        "truncated": false,
+        "workerMs": 37.899999998509884,
+        "wallMs": 38.19999999925494
+      },
+      "scroll": {
+        "samples": 45,
+        "averageMs": 16.446666666616995,
+        "p95Ms": 17.599999997764826,
+        "maxMs": 17.800000000745058,
+        "mountedChunks": 2,
+        "maxMountedChunks": 4
+      },
+      "memory": {
+        "mainHeapMb": 6.058963775634766,
+        "nodes": 597,
+        "documents": 3
+      },
+      "correctness": {
+        "loaded": true,
+        "lines": 278299,
+        "bytes": 10484497
+      },
+      "failures": []
+    },
+    {
+      "name": "large",
+      "load": {
+        "totalChunks": 81353,
+        "mountedChunks": 2,
+        "cachedChunks": 2,
+        "measuredChunks": 2,
+        "totalHeight": 75821520.9,
+        "visibleStart": 0,
+        "visibleEnd": 2,
+        "firstPaintMs": 7863.199999999255,
+        "openMs": 7863.199999999255,
+        "prepareMs": 7370.60000000149,
+        "contentChars": 62959824,
+        "virtual": true,
+        "headingCount": 162708,
+        "scrollHeight": 12002092,
+        "wallMs": 8119.900000002235,
+        "browserBytes": 104856706
+      },
+      "jumpMs": 28.800000000745058,
+      "jump65Ms": 28.800000000745058,
+      "jumpTailMs": 26.399999998509884,
+      "jumpVisibleRatio": 0.6499944685506374,
+      "statsAfterJump": {
+        "totalChunks": 81353,
+        "mountedChunks": 4,
+        "cachedChunks": 6,
+        "measuredChunks": 6,
+        "totalHeight": 75822034.1,
+        "visibleStart": 52877,
+        "visibleEnd": 52881,
+        "firstPaintMs": 7863.199999999255,
+        "openMs": 7863.199999999255,
+        "prepareMs": 7370.60000000149,
+        "contentChars": 62959824,
+        "virtual": true,
+        "headingCount": 162708,
+        "scrollHeight": 12003694
+      },
+      "statsAfterTail": {
+        "totalChunks": 81353,
+        "mountedChunks": 2,
+        "cachedChunks": 8,
+        "measuredChunks": 8,
+        "totalHeight": 75822247.69999999,
+        "visibleStart": 81351,
+        "visibleEnd": 81353,
+        "firstPaintMs": 7863.199999999255,
+        "openMs": 7863.199999999255,
+        "prepareMs": 7370.60000000149,
+        "contentChars": 62959824,
+        "virtual": true,
+        "headingCount": 162708,
+        "scrollHeight": 12001788
+      },
+      "find": {
+        "matches": 1,
+        "total": 1,
+        "truncated": false,
+        "workerMs": 252.30000000074506,
+        "wallMs": 252.5
+      },
+      "scroll": {
+        "samples": 45,
+        "averageMs": 16.068888888922004,
+        "p95Ms": 17.199999999254942,
+        "maxMs": 18.199999999254942,
+        "mountedChunks": 2,
+        "maxMountedChunks": 4
+      },
+      "memory": {
+        "mainHeapMb": 41.240867614746094,
+        "nodes": 597,
+        "documents": 3
+      },
+      "correctness": {
+        "loaded": true,
+        "lines": 2766011,
+        "bytes": 104856706
+      },
+      "failures": []
+    },
+    {
+      "name": "million-lines",
+      "load": {
+        "totalChunks": 27778,
+        "mountedChunks": 2,
+        "cachedChunks": 2,
+        "measuredChunks": 2,
+        "totalHeight": 27799850.9,
+        "visibleStart": 0,
+        "visibleEnd": 2,
+        "firstPaintMs": 2578.7999999970198,
+        "openMs": 2578.7999999970198,
+        "prepareMs": 2432.300000000745,
+        "contentChars": 16399201,
+        "virtual": true,
+        "headingCount": 49997,
+        "scrollHeight": 12001234,
+        "wallMs": 2638.5,
+        "browserBytes": 23249849
+      },
+      "jumpMs": 35.600000001490116,
+      "jump65Ms": 35.600000001490116,
+      "jumpTailMs": 28.899999998509884,
+      "jumpVisibleRatio": 0.6499928000575995,
+      "statsAfterJump": {
+        "totalChunks": 27778,
+        "mountedChunks": 3,
+        "cachedChunks": 5,
+        "measuredChunks": 5,
+        "totalHeight": 27799986.099999998,
+        "visibleStart": 18054,
+        "visibleEnd": 18057,
+        "firstPaintMs": 2578.7999999970198,
+        "openMs": 2578.7999999970198,
+        "prepareMs": 2432.300000000745,
+        "contentChars": 16399201,
+        "virtual": true,
+        "headingCount": 49997,
+        "scrollHeight": 12001885
+      },
+      "statsAfterTail": {
+        "totalChunks": 27778,
+        "mountedChunks": 3,
+        "cachedChunks": 8,
+        "measuredChunks": 8,
+        "totalHeight": 27799682.599999998,
+        "visibleStart": 27775,
+        "visibleEnd": 27778,
+        "firstPaintMs": 2578.7999999970198,
+        "openMs": 2578.7999999970198,
+        "prepareMs": 2432.300000000745,
+        "contentChars": 16399201,
+        "virtual": true,
+        "headingCount": 49997,
+        "scrollHeight": 12001434
+      },
+      "find": {
+        "matches": 1,
+        "total": 1,
+        "truncated": false,
+        "workerMs": 104.19999999925494,
+        "wallMs": 104.39999999850988
+      },
+      "scroll": {
+        "samples": 45,
+        "averageMs": 16.493333333399562,
+        "p95Ms": 17.399999998509884,
+        "maxMs": 17.5,
+        "mountedChunks": 3,
+        "maxMountedChunks": 4
+      },
+      "memory": {
+        "mainHeapMb": 17.278881072998047,
+        "nodes": 426,
+        "documents": 3
+      },
+      "correctness": {
+        "loaded": true,
+        "lines": 1000000,
+        "bytes": 23249849
+      },
+      "failures": []
+    }
+  ]
+}

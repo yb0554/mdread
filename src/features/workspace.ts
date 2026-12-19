@@ -5,7 +5,7 @@ import { open } from '@tauri-apps/plugin-dialog';
 import { button, el, iconButton } from '../core/dom';
 import { icon } from '../core/icons';
 import { api } from '../core/ipc';
-import { joinPath, normalizePath } from '../core/paths';
+import { formatDisplayPath, joinPath, normalizePath, workspaceRelativePath } from '../core/paths';
 import { getSettings, updateSettings } from '../core/settings';
 import type {
   FileEntry,
@@ -267,7 +267,18 @@ export async function initWorkspaceTree(target: HTMLElement): Promise<void> {
 export async function addWorkspace(): Promise<WorkspaceDescriptor | null> {
   const selected = await open({ directory: true, multiple: false });
   if (!selected || typeof selected !== 'string') return null;
-  const workspace = await api.registerWorkspace(selected);
+  return registerWorkspacePath(selected);
+}
+
+export async function registerWorkspacePath(
+  path: string,
+): Promise<WorkspaceDescriptor | null> {
+  const normalized = normalizePath(path);
+  const existing = [...workspaces.values()].find(
+    (candidate) => normalizePath(candidate.path) === normalized,
+  );
+  if (existing) return null;
+  const workspace = await api.registerWorkspace(path);
   if (workspaces.has(workspace.id)) return null;
   workspaces.set(workspace.id, workspace);
   persistWorkspaces();
@@ -284,6 +295,15 @@ export function onFileSelect(listener: (selection: FileSelection) => void): void
 
 export function getWorkspaces(): WorkspaceDescriptor[] {
   return [...workspaces.values()];
+}
+
+/** Prefer `workspace / relative/path` over an absolute path in the reading header. */
+export function displayDocumentPath(path: string): string {
+  const match = [...workspaces.values()]
+    .map((workspace) => ({ workspace, relative: workspaceRelativePath(path, workspace.path) }))
+    .filter((entry): entry is { workspace: WorkspaceDescriptor; relative: string } => entry.relative !== null)
+    .sort((left, right) => right.workspace.path.length - left.workspace.path.length)[0];
+  return match ? `${match.workspace.name} / ${match.relative}` : formatDisplayPath(path);
 }
 
 export function findSelection(path: string): FileSelection | null {

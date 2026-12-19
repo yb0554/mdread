@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>mdread</title>
+    <link rel="icon" type="image/svg+xml" href="./src/assets/mdread-mark.svg" />
     <link rel="stylesheet" href="/src/styles/tokens.css" />
     <link rel="stylesheet" href="/src/styles/app.css" />
     <link rel="stylesheet" href="/src/styles/markdown.css" />
@@ -15,7 +16,10 @@
     <div id="app">
       <aside id="sidebar" aria-label="工作区">
         <header class="sidebar-header">
-          <span class="brand">mdread</span>
+          <span class="brand">
+            <img class="brand-mark" src="./src/assets/mdread-mark.svg" width="18" height="18" alt="" />
+            <span>mdread</span>
+          </span>
           <div class="sidebar-actions">
             <button id="add-workspace-btn" class="icon-btn" type="button" data-action="add-workspace" title="添加文件夹" aria-label="添加文件夹"></button>
             <button id="favorite-toggle" class="icon-btn" type="button" data-action="toggle-favorite" title="收藏当前文档" aria-label="收藏当前文档" aria-pressed="false" disabled></button>
@@ -48,15 +52,12 @@
         </div>
         <div id="content" tabindex="-1">
           <div id="empty-state" data-state="idle">
-            <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H19v15H6.5A2.5 2.5 0 0 0 4 20.5z" />
-              <path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H19v3H6.5A2.5 2.5 0 0 1 4 20.5z" />
-              <path d="M8.5 7.5h7M8.5 11h5" />
-            </svg>
+            <img class="empty-icon" src="./src/assets/mdread-mark.svg" width="56" height="56" alt="" aria-hidden="true" />
             <h1 class="empty-title">打开一个文件夹开始阅读</h1>
-            <p class="empty-hint">也可以把 .md 文件拖进窗口</p>
+            <p class="empty-hint">也可以把 .md 文件拖进窗口，或直接从剪贴板阅读</p>
             <div class="empty-actions">
               <button class="btn btn-primary" type="button" data-action="add-workspace">添加文件夹</button>
+              <button class="btn" type="button" data-action="read-clipboard">读取剪贴板</button>
               <button class="btn" type="button" data-action="open-palette">命令面板</button>
             </div>
           </div>

@@ -8,6 +8,7 @@ import {
   isMarkdownPath,
   joinPath,
   normalizePath,
+  workspaceRelativePath,
 } from './paths';
 
 describe('paths', () => {
@@ -31,6 +32,14 @@ describe('paths', () => {
   it('normalizes for comparison, case-insensitively on Windows only', () => {
     expect(normalizePath('/Users/Lee/docs/')).toBe('/Users/Lee/docs');
     expect(normalizePath('D:\\Docs\\Guide.md')).toBe('d:/docs/guide.md');
+  });
+
+  it('shows a document path relative to its workspace', () => {
+    expect(workspaceRelativePath('/Users/lee/docs/guide.md', '/Users/lee/docs')).toBe('guide.md');
+    expect(workspaceRelativePath('/Users/lee/docs/a/b.md', '/Users/lee/docs/')).toBe('a/b.md');
+    expect(workspaceRelativePath('/Users/lee/docs2/a.md', '/Users/lee/docs')).toBeNull();
+    expect(workspaceRelativePath('D:\\Docs\\Sub\\Guide.md', 'd:\\docs')).toBe('Sub/Guide.md');
+    expect(workspaceRelativePath('/docs/guide.md', '/')).toBe('docs/guide.md');
   });
 
   it('accepts only Markdown extensions', () => {

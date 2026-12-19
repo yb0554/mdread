@@ -66,22 +66,31 @@ impl WatchState {
         let event_session = session_id.clone();
         let app_handle = app.clone();
         let (sender, receiver) = std::sync::mpsc::channel::<()>();
+        let parent = path
+            .parent()
+            .ok_or_else(|| AppError::new("IO_ERROR", "无法确定文档所在目录，不能监听文件变化"))?;
+        let target_name = path.file_name().map(std::ffi::OsStr::to_os_string);
 
         let mut watcher =
             notify::recommended_watcher(move |result: Result<notify::Event, notify::Error>| {
                 if let Ok(event) = result {
-                    if matches!(
+                    let kind_matches = matches!(
                         event.kind,
                         EventKind::Modify(_) | EventKind::Create(_) | EventKind::Remove(_)
-                    ) {
+                    );
+                    let path_matches = event.paths.is_empty()
+                        || event.paths.iter().any(|candidate| {
+                            candidate.file_name().map(std::ffi::OsStr::to_os_string) == target_name
+                        });
+                    if kind_matches && path_matches {
                         let _ = sender.send(());
                     }
                 }
             })
             .map_err(|error| AppError::new("IO_ERROR", format!("无法创建文件监听器: {error}")))?;
         watcher
-            .watch(&path, RecursiveMode::NonRecursive)
-            .map_err(|error| AppError::new("IO_ERROR", format!("无法监听文件: {error}")))?;
+            .watch(parent, RecursiveMode::NonRecursive)
+            .map_err(|error| AppError::new("IO_ERROR", format!("无法监听文档目录: {error}")))?;
 
         {
             let mut active = self.lock()?;

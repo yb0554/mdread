@@ -35,6 +35,10 @@ button {
   cursor: pointer;
 }
 
+::selection {
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
@@ -132,10 +136,20 @@ button {
 }
 
 .brand {
-  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font-size: 13.5px;
   font-weight: 650;
-  letter-spacing: 0.04em;
-  color: var(--text-faint);
+  letter-spacing: 0.01em;
+}
+
+.brand-mark {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+  filter: drop-shadow(0 1px 3px rgba(52, 40, 25, 0.2));
 }
 
 .sidebar-actions {
@@ -475,7 +489,8 @@ body.resizing {
   margin: 0 auto;
   padding-top: 26px;
   color: var(--text-faint);
-  font-size: 12px;
+  font-size: 11.5px;
+  letter-spacing: 0.01em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -542,16 +557,16 @@ body.resizing {
 }
 
 .empty-icon {
-  width: 52px;
-  height: 52px;
-  margin-bottom: 6px;
-  color: var(--text-faint);
-  opacity: 0.75;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 10px;
+  border-radius: 14px;
+  box-shadow: 0 8px 24px rgba(52, 40, 25, 0.14);
 }
 
 .empty-title {
   margin: 0;
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 600;
 }
 
@@ -645,16 +660,22 @@ body.resizing {
 .outline-item {
   display: block;
   width: 100%;
+  height: 28px;
   padding: 4px 8px;
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-muted);
   font-size: 12.5px;
+  line-height: 20px;
   text-align: left;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.outline-spacer {
+  pointer-events: none;
 }
 
 .outline-item:hover {
@@ -682,7 +703,7 @@ body.resizing {
   justify-content: center;
   align-items: flex-start;
   padding-top: 12vh;
-  background: rgba(15, 23, 42, 0.32);
+  background: rgba(27, 24, 18, 0.34);
 }
 
 .palette-panel {

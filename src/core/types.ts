@@ -16,6 +16,41 @@ export interface DocumentPayload {
   warnings: string[];
 }
 
+export interface StdinDocument {
+  name: string;
+  content: string;
+  encoding: string;
+  byteSize: number;
+  warnings: string[];
+}
+
+export interface LaunchPayload {
+  files: string[];
+  directories: string[];
+  pending: string[];
+  stdin: StdinDocument | null;
+  watch: boolean;
+}
+
+export interface ClipboardReadEvent {
+  document: StdinDocument | null;
+  error: AppError | null;
+}
+
+export interface HotkeyStatus {
+  shortcut: string;
+  enabled: boolean;
+  registered: boolean;
+  error: string | null;
+}
+
+export interface QuickLookStatus {
+  supported: boolean;
+  installed: boolean;
+  path: string | null;
+  message: string;
+}
+
 export interface WorkspaceDescriptor {
   id: string;
   path: string;

@@ -17,6 +17,8 @@ export default defineConfig({
         'src/core/text.ts',
         'src/core/slug.ts',
         'src/features/markdown-sanitize.ts',
+        'src/features/markdown-chunk.ts',
+        'src/features/virtual-layout.ts',
         'src/features/search-query.ts',
       ],
       thresholds: { lines: 75, functions: 75, statements: 75, branches: 75 },

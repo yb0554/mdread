@@ -62,4 +62,14 @@ describe('markdown sanitizing', () => {
     expect(html).not.toContain('ftp:');
     expect(html).toContain('已阻止不安全图片协议');
   });
+
+  it('injects worker-generated heading ids in document order', () => {
+    const html = sanitizeAndTransformMarkdown(
+      '<h1>标题</h1><blockquote><h2>引用</h2></blockquote><h2>标题</h2>',
+      { ...options, headingIds: ['title', 'quote', 'title-2'] },
+    );
+    expect(html).toContain('id="title"');
+    expect(html).toContain('id="quote"');
+    expect(html).toContain('id="title-2"');
+  });
 });

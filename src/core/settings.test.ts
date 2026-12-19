@@ -24,6 +24,7 @@ describe('settings', () => {
     expect(settings.version).toBe(3);
     expect(settings.theme).toBe('system');
     expect(settings.allowRemoteImages).toBe(false);
+    expect(settings.clipboardHotkey).toBe(true);
     expect(settings.workspaces).toEqual([]);
     expect(settings.positions).toEqual({});
   });
@@ -36,6 +37,7 @@ describe('settings', () => {
       width: 'giant',
       scale: 42,
       sidebarWidth: 5000,
+      clipboardHotkey: false,
       recent: ['a.md', 7, 'b.md'],
       positions: { 'a.md': { ratio: 2, mtime: 1 }, 'b.md': { ratio: 0.5, mtime: 2 } },
     }));
@@ -47,6 +49,7 @@ describe('settings', () => {
     expect(settings.width).toBe('standard');
     expect(settings.scale).toBe(1.8);
     expect(settings.sidebarWidth).toBe(520);
+    expect(settings.clipboardHotkey).toBe(false);
     expect(settings.recent).toEqual(['a.md', 'b.md']);
     expect(settings.positions).toEqual({ 'b.md': { ratio: 0.5, mtime: 2 } });
   });

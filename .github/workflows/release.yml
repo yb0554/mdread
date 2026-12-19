@@ -46,7 +46,7 @@ jobs:
         if: matrix.platform == 'ubuntu-22.04'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev
 
       - name: Install frontend dependencies
         run: npm ci
@@ -55,10 +55,10 @@ jobs:
         run: |
           npm run check
           npm run test:coverage
-          npm audit --omit=dev --audit-level=high
+          npm audit --audit-level=moderate
           cargo fmt --manifest-path src-tauri/Cargo.toml --check
-          cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings
-          cargo test --manifest-path src-tauri/Cargo.toml
+          cargo clippy --manifest-path src-tauri/Cargo.toml --workspace --all-targets -- -D warnings
+          cargo test --manifest-path src-tauri/Cargo.toml --workspace
 
       - name: Install cargo-audit
         run: cargo install cargo-audit --locked
@@ -75,11 +75,20 @@ jobs:
           releaseBody: |
             ## mdread ${{ github.ref_name }}
 
-            - Update details are in `CHANGELOG.md`.
-            - Windows releases include an installer and a portable executable (`mdread_*_x64-portable.exe`).
-            - This Windows release is unsigned because no code-signing certificate is configured. Verify downloads with the attached `SHA256SUMS.txt`.
+            Markdown，随手就能读。轻量、只读、本地优先的 Markdown 桌面阅读器。
 
-            Source-level details: `CHANGELOG.md`.
+            ### 本次发布
+
+            - 详细改动见仓库 `CHANGELOG.md`，产品定义见 `docs/PRODUCT.md`，大文档实测见 `bench/RESULTS.md`。
+            - macOS：包含 Quick Look 扩展。
+            - Windows：包含安装包与便携版 `mdread_*_x64-portable.exe`。
+            - 每次发布附带 `SHA256SUMS.txt` 与 CycloneDX SBOM。
+
+            ### 已知边界
+
+            - Windows 安装包未签名，请用 `SHA256SUMS.txt` 校验下载。
+            - macOS 包为 ad-hoc 签名、未做 Apple 公证；首次打开可能需要在「隐私与安全性」中放行或右键打开。
+            - Quick Look 在系统沙盒中只读取被选中的文件，不显示同目录相对图片；主应用与 `--quicklook-preview` 可正常显示。
           releaseDraft: true
           prerelease: false
           args: ${{ matrix.args }}

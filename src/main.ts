@@ -12,7 +12,7 @@ import {
   toggleFavorite,
   updateSettings,
 } from './core/settings';
-import { toAppError, type DocumentPayload, type FileSelection } from './core/types';
+import { toAppError, type DocumentPayload, type FileSelection, type StdinDocument } from './core/types';
 import {
   FONT_OPTIONS,
   THEME_OPTIONS,
@@ -25,6 +25,13 @@ import {
   setWidth,
   zoom,
 } from './features/appearance';
+import {
+  CLIPBOARD_HOTKEY_LABEL,
+  initClipboardEvents,
+  readClipboardDocument,
+  setClipboardHotkeyEnabled,
+  syncClipboardHotkey,
+} from './features/clipboard';
 import { initDragDrop } from './features/dragdrop';
 import {
   areRemoteImagesAllowed,
@@ -34,6 +41,8 @@ import {
   onDocumentLoaded,
   openByPath,
   openByRef,
+  openVirtualDocument,
+  refreshDocumentLayout,
   revealCurrentDocument,
   setRemoteImagesAllowed,
   showIdleState,
@@ -51,15 +60,23 @@ import {
   type PaletteItem,
 } from './features/palette';
 import { printDocument } from './features/print';
+import {
+  initQuickLook,
+  isMacPlatform,
+  quickLookStatus,
+  toggleQuickLook,
+} from './features/quicklook';
 import { parseSearchQuery } from './features/search-query';
 import { initShell, initShortcuts, showToast, toggleFocus, toggleSidebar } from './features/shell';
 import { initSystemOpen } from './features/system-open';
 import {
   addWorkspace,
+  displayDocumentPath,
   findSelection,
   initWorkspaceTree,
   listAllDocuments,
   onFileSelect,
+  registerWorkspacePath,
   search,
   syncSelection,
 } from './features/workspace';
@@ -137,9 +154,49 @@ async function handleOpenFile(): Promise<void> {
   }
 }
 
+async function openClipboardDocument(document: StdinDocument): Promise<void> {
+  const payload = await openVirtualDocument(document, '来自剪贴板');
+  if (payload) showToast('已打开剪贴板文档 · 不会写入磁盘');
+}
+
+async function handleReadClipboard(): Promise<void> {
+  try {
+    await openClipboardDocument(await readClipboardDocument());
+  } catch (error) {
+    showToast(toAppError(error).message, 'error');
+  }
+}
+
+async function handleToggleClipboardHotkey(): Promise<void> {
+  const enabled = !getSettings().clipboardHotkey;
+  try {
+    const status = await setClipboardHotkeyEnabled(enabled);
+    if (enabled && !status.registered) {
+      updateSettings({ clipboardHotkey: false });
+      showToast(`全局热键注册失败：${status.error ?? '快捷键不可用'}`, 'error');
+      return;
+    }
+    showToast(enabled ? `剪贴板热键已开启 · ${CLIPBOARD_HOTKEY_LABEL}` : '剪贴板热键已关闭');
+  } catch (error) {
+    showToast(toAppError(error).message, 'error');
+  }
+}
+
+async function handleToggleQuickLook(): Promise<void> {
+  try {
+    const status = await toggleQuickLook();
+    showToast(status.message);
+  } catch (error) {
+    showToast(toAppError(error).message, 'error');
+  }
+}
+
 function handleToggleFavorite(): void {
   const path = currentPath();
-  if (!path) return;
+  if (!path) {
+    showToast('内存文档不会加入收藏');
+    return;
+  }
   const added = toggleFavorite(path);
   showToast(added ? '已加入收藏' : '已取消收藏');
 }
@@ -159,7 +216,7 @@ function syncFavoriteButton(): void {
 function renderMeta(payload: DocumentPayload, path: string): void {
   const meta = document.getElementById('document-meta');
   if (!meta) return;
-  const displayPath = formatDisplayPath(path);
+  const displayPath = displayDocumentPath(path);
   meta.replaceChildren(document.createTextNode([
     displayPath,
     formatBytes(payload.byteSize),
@@ -171,7 +228,7 @@ function renderMeta(payload: DocumentPayload, path: string): void {
     note.textContent = warning;
     meta.appendChild(note);
   }
-  meta.title = displayPath;
+  meta.title = formatDisplayPath(path);
   meta.hidden = false;
 }
 
@@ -203,6 +260,8 @@ function labelOf<T extends string>(options: { value: T; label: string }[], value
 function commands(): PaletteItem[] {
   const settings = getSettings();
   const hasDocument = Boolean(currentDocument());
+  const hasDiskDocument = Boolean(currentPath());
+  const quickLook = quickLookStatus();
   const item = (
     id: string,
     title: string,
@@ -213,11 +272,29 @@ function commands(): PaletteItem[] {
   return [
     item('add-workspace', '添加文件夹', handleAddWorkspace, { glyph: 'plus', shortcut: mod('O') }),
     item('open-file', '打开文件…', handleOpenFile, { glyph: 'file' }),
+    item('read-clipboard', '读取剪贴板 Markdown', handleReadClipboard, {
+      glyph: 'copy',
+      shortcut: CLIPBOARD_HOTKEY_LABEL,
+    }),
+    item(
+      'clipboard-hotkey',
+      `剪贴板全局热键：${settings.clipboardHotkey ? '已开启' : '已关闭'}`,
+      handleToggleClipboardHotkey,
+      { glyph: 'command' },
+    ),
+    ...(isMacPlatform ? [
+      item(
+        'quicklook',
+        quickLook.installed ? '移除 Quick Look 空格预览' : '安装 Quick Look 空格预览',
+        handleToggleQuickLook,
+        { glyph: 'external' },
+      ),
+    ] : []),
     item('find', '在文档中查找', openFind, { glyph: 'search', shortcut: mod('F') }),
     item('print', '打印 / 导出 PDF', printDocument, { glyph: 'print', shortcut: mod('P') }),
     item('reveal', '在文件管理器中显示当前文档', async () => {
-      if (!hasDocument) {
-        showToast('当前没有打开的文档');
+      if (!hasDiskDocument) {
+        showToast(hasDocument ? '内存文档没有磁盘路径' : '当前没有打开的文档');
         return;
       }
       await revealCurrentDocument().catch((error: unknown) => showToast(toAppError(error).message, 'error'));
@@ -267,12 +344,26 @@ function handleActionClick(event: MouseEvent): void {
   if (!target) return;
   switch (target.dataset.action) {
     case 'add-workspace': void handleAddWorkspace(); break;
+    case 'read-clipboard': void handleReadClipboard(); break;
     case 'open-palette': openPalette(); break;
     case 'toggle-favorite': handleToggleFavorite(); break;
     case 'toggle-outline': toggleOutline(); break;
     case 'toggle-focus': toggleFocus(); break;
     default:
   }
+}
+
+function layoutSignature(): string {
+  const settings = getSettings();
+  return [
+    settings.font,
+    settings.width,
+    settings.scale,
+    settings.sidebarVisible,
+    settings.sidebarWidth,
+    settings.outlineVisible,
+    settings.focus,
+  ].join(':');
 }
 
 async function bootstrap(): Promise<void> {
@@ -286,12 +377,38 @@ async function bootstrap(): Promise<void> {
   initLists({ open: (path) => { void openPath(path, { recordRecent: true, pushNavigation: true }); } });
   initHistory((path) => { void openPath(path, { recordRecent: false, pushNavigation: false }); });
   initPalette({ commands, documents: documentItems });
-  // Register the OS file listener before anything can be delivered.
-  const systemOpen = initSystemOpen((path) => {
-    void openPath(path, { recordRecent: true, pushNavigation: true });
+
+  // Register OS + clipboard listeners before reading the launch payload.
+  const systemOpen = await initSystemOpen({
+    onFile: (path) => openPath(path, { recordRecent: true, pushNavigation: true }),
+    onWorkspace: async (path) => {
+      const workspace = await registerWorkspacePath(path);
+      invalidatePaletteDocuments();
+      if (workspace) showToast(`已添加「${workspace.name}」`);
+    },
+    onStdin: async (document) => {
+      await openVirtualDocument(document, '来自标准输入');
+    },
+    onPending: (path) => {
+      const name = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+      showToast(`正在等待「${name}」出现…`);
+    },
   });
+  await initClipboardEvents(
+    async (document) => { await openClipboardDocument(document); },
+    (message) => showToast(message, 'error'),
+  );
+
   document.addEventListener('click', handleActionClick);
   subscribeSettings(syncFavoriteButton);
+  let lastLayout = layoutSignature();
+  subscribeSettings(() => {
+    const nextLayout = layoutSignature();
+    if (nextLayout !== lastLayout) {
+      lastLayout = nextLayout;
+      refreshDocumentLayout();
+    }
+  });
   onDocumentLoaded((payload, path) => {
     renderMeta(payload, path);
     syncFavoriteButton();
@@ -301,7 +418,7 @@ async function bootstrap(): Promise<void> {
     'add-workspace': () => { void handleAddWorkspace(); },
     'command-palette': () => (isPaletteOpen() ? closePalette() : openPalette()),
     find: openFind,
-    print: printDocument,
+    print: () => { void printDocument(); },
     'toggle-sidebar': () => toggleSidebar(),
     'toggle-outline': () => toggleOutline(),
     'toggle-focus': () => toggleFocus(),
@@ -320,20 +437,34 @@ async function bootstrap(): Promise<void> {
   });
 
   const tree = document.getElementById('file-tree');
-  if (!tree) return;
-  await initWorkspaceTree(tree);
-  onFileSelect((selection) => { void openSelection(selection, { recordRecent: true, pushNavigation: true }); });
+  if (tree) {
+    await initWorkspaceTree(tree);
+    onFileSelect((selection) => { void openSelection(selection, { recordRecent: true, pushNavigation: true }); });
+  }
   void initDragDrop((path) => { void openPath(path, { recordRecent: true, pushNavigation: true }); });
 
-  const openedBySystem = await systemOpen;
+  await initQuickLook();
+  void syncClipboardHotkey().then((status) => {
+    if (getSettings().clipboardHotkey && !status.registered) {
+      updateSettings({ clipboardHotkey: false });
+      showToast(`剪贴板热键不可用：${status.error ?? '快捷键被占用'}`, 'error');
+    }
+  }).catch(() => undefined);
+
+  if (!tree) return;
+  const openedBySystem = await systemOpen.takeInitialLaunch();
   const lastDocument = getSettings().lastDocument;
   if (!openedBySystem && lastDocument) {
-    // Await restoration so it cannot race a first file-tree selection and
-    // repaint a stale document afterwards.
     await openPath(lastDocument, { recordRecent: false, pushNavigation: false });
   } else if (!openedBySystem && !lastDocument) {
     showIdleState();
   }
 }
 
-void bootstrap();
+if (new URLSearchParams(window.location.search).has('bench')) {
+  void import('./features/bench-harness')
+    .then((module) => module.initBenchHarness())
+    .catch((error: unknown) => console.error('Benchmark harness failed:', error));
+} else {
+  void bootstrap();
+}
