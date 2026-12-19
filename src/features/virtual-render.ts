@@ -5,6 +5,7 @@
  */
 
 import { findRanges } from '../core/text';
+import { resolveHeadingId } from '../core/slug';
 import type { FindMatch } from './markdown-chunk';
 import {
   findMarkdown,
@@ -585,11 +586,16 @@ export class DocumentVirtualizer {
     }
   }
 
-  async scrollToHeading(id: string): Promise<boolean> {
-    const heading = this.headings.find((candidate) => candidate.id === id);
+  async scrollToHeading(fragment: string): Promise<boolean> {
+    const id = resolveHeadingId(fragment, this.headings);
+    const heading = id
+      ? this.headings.find((candidate) => candidate.id === id)
+      : undefined;
     if (!heading) return false;
     await this.scrollToChunk(heading.chunkIndex, 'start');
-    const element = this.windowElement.querySelector<HTMLElement>(`[id="${CSS.escape(id)}"]`);
+    const element = this.windowElement.querySelector<HTMLElement>(
+      `[id="${CSS.escape(heading.id)}"]`,
+    );
     if (!element) return false;
     this.scrollGuard += 1;
     this.scroller.scrollTop = Math.max(0, absoluteTopWithin(this.scroller, element) - 24);

@@ -12,6 +12,12 @@ export const TARGET_CHUNK_HEIGHT = 1_050;
 const MAX_CODE_LINES = 40;
 const MAX_TABLE_ROWS = 24;
 
+/** Strip a complete leading YAML frontmatter block without touching body rules. */
+export function stripFrontmatter(markdown: string): string {
+  const match = /^(?:\uFEFF)?---[ \t]*\r?\n(?:[\s\S]*?\r?\n)?(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/.exec(markdown);
+  return match ? markdown.slice(match[0].length) : markdown;
+}
+
 export interface HeadingMeta {
   id: string;
   level: number;

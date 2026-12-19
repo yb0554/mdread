@@ -6,6 +6,7 @@ import {
   estimateTokenHeight,
   extractTokenText,
   findInChunk,
+  stripFrontmatter,
 } from './markdown-chunk';
 
 const parser = new Marked({ gfm: true, breaks: true });
@@ -15,6 +16,16 @@ function plan(markdown: string) {
 }
 
 describe('markdown chunk planning', () => {
+  it('strips only a complete leading frontmatter block', () => {
+    const withFrontmatter = '---\ntitle: 示例\n---\n# 正文';
+    expect(stripFrontmatter(withFrontmatter)).toBe('# 正文');
+    expect(stripFrontmatter('---\r\n---\r\n# 正文')).toBe('# 正文');
+    expect(stripFrontmatter('---\ntitle: 未关闭\n# 正文')).toBe('---\ntitle: 未关闭\n# 正文');
+    expect(stripFrontmatter('# 正文\n\n---\n\n结尾')).toBe('# 正文\n\n---\n\n结尾');
+    expect(plan(stripFrontmatter(withFrontmatter)).headings.map((heading) => heading.text))
+      .toEqual(['正文']);
+  });
+
   it('makes stable unique heading IDs and keeps heading metadata', () => {
     const chunked = plan('# 开始\n\n## 重复\n\n## 重复\n\n## Repeat\n\n## Repeat');
     expect(chunked.headings.map((heading) => heading.id)).toEqual([

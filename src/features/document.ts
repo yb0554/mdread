@@ -8,7 +8,9 @@ import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { openUrl } from '@tauri-apps/plugin-opener';
 
+import { sameDocumentRef } from '../core/document-ref';
 import { api } from '../core/ipc';
+import { decodeAnchorFragment, resolveHeadingId } from '../core/slug';
 import { getSettings, recallPosition, rememberPosition, updateSettings } from '../core/settings';
 import { toAppError, type AppError, type DocumentPayload, type DocumentRef } from '../core/types';
 import { cancelParse, prepareMarkdown, type FindMatch, type HeadingMeta } from './markdown-parse';
@@ -56,9 +58,13 @@ let activeDisplayPath = '';
 let activeVirtual = false;
 let activeLoadRequestId: number | null = null;
 let activeWatchSessionId: string | null = null;
+let activeWatchDocumentRef: DocumentRef | null = null;
 let watchGeneration = 0;
 let watchChain: Promise<void> = Promise.resolve();
 let watcherInitialized = false;
+let reloadInFlight = false;
+let reloadPendingSessionId: string | null = null;
+let reloadPendingDocumentRef: DocumentRef | null = null;
 let positionTimer: number | null = null;
 let idleNodes: Node[] | null = null;
 let activeVirtualizer: DocumentVirtualizer | null = null;
@@ -170,15 +176,27 @@ function bindContentInteractions(content: HTMLElement): void {
   if (interactionsBound) return;
   interactionsBound = true;
   content.addEventListener('click', (event) => {
-    const target = event.target as HTMLElement;
-    const anchor = target.closest<HTMLAnchorElement>('a[href]');
+    const rawTarget = event.target;
+    const target = rawTarget instanceof Element
+      ? rawTarget
+      : rawTarget instanceof Node
+        ? rawTarget.parentElement
+        : null;
+    const anchor = target?.closest<HTMLAnchorElement>('a[href]');
     if (!anchor) return;
     const href = anchor.getAttribute('href') || '';
     if (href.startsWith('#')) {
       event.preventDefault();
-      const id = decodeURIComponent(href.slice(1));
-      void activeVirtualizer?.scrollToHeading(id).then((handled) => {
-        if (!handled) document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const fragment = href.slice(1);
+      const fallbackId = resolveHeadingId(fragment, activeHeadings)
+        ?? decodeAnchorFragment(fragment);
+      const navigation = activeVirtualizer
+        ? activeVirtualizer.scrollToHeading(fragment).catch(() => false)
+        : Promise.resolve(false);
+      void navigation.then((handled) => {
+        if (!handled) {
+          document.getElementById(fallbackId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
       });
       return;
     }
@@ -186,7 +204,7 @@ function bindContentInteractions(content: HTMLElement): void {
       event.preventDefault();
       void openUrl(href).catch(() => window.open(href, '_blank', 'noopener,noreferrer'));
     }
-  });
+  }, true);
 }
 
 function currentScrollRatio(): number {
@@ -286,7 +304,7 @@ async function renderPayload(
 }
 
 function sameDocument(left: DocumentRef | null | undefined, right: DocumentRef | null | undefined): boolean {
-  return Boolean(left?.documentId && right?.documentId && left.documentId === right.documentId);
+  return sameDocumentRef(left, right);
 }
 
 async function release(documentRef: DocumentRef | null | undefined): Promise<void> {
@@ -297,10 +315,13 @@ async function release(documentRef: DocumentRef | null | undefined): Promise<voi
 }
 
 function stopWatch(): Promise<void> {
+  reloadPendingSessionId = null;
+  reloadPendingDocumentRef = null;
   const generation = ++watchGeneration;
   watchChain = watchChain.catch(() => undefined).then(async () => {
     const previous = activeWatchSessionId;
     activeWatchSessionId = null;
+    activeWatchDocumentRef = null;
     if (previous) await api.unwatchDocument(previous).catch(() => undefined);
     if (generation !== watchGeneration) return;
   });
@@ -308,10 +329,12 @@ function stopWatch(): Promise<void> {
 }
 
 function replaceWatch(documentRef: DocumentRef): void {
+  if (activeWatchSessionId && sameDocumentRef(activeWatchDocumentRef, documentRef)) return;
   const generation = ++watchGeneration;
   watchChain = watchChain.catch(() => undefined).then(async () => {
     const previous = activeWatchSessionId;
     activeWatchSessionId = null;
+    activeWatchDocumentRef = null;
     if (previous) await api.unwatchDocument(previous).catch(() => undefined);
     if (generation !== watchGeneration) return;
 
@@ -324,6 +347,7 @@ function replaceWatch(documentRef: DocumentRef): void {
       return;
     }
     activeWatchSessionId = watch.id;
+    activeWatchDocumentRef = documentRef;
   });
 }
 
@@ -331,22 +355,44 @@ function initWatcher(): void {
   if (watcherInitialized) return;
   watcherInitialized = true;
   void listen<FileChangedEvent>('file-changed', (event) => {
-    if (activeLoadRequestId !== null || activeVirtual) return;
-    if (event.payload.sessionId === activeWatchSessionId && activePayload && activePath) {
-      void reload();
-    }
+    if (activeVirtual || !activePayload || !activePath) return;
+    if (event.payload.sessionId !== activeWatchSessionId) return;
+    if (!sameDocument(event.payload.documentRef, activePayload.documentRef)) return;
+    reloadPendingSessionId = event.payload.sessionId;
+    reloadPendingDocumentRef = event.payload.documentRef;
+    if (reloadInFlight || activeLoadRequestId !== null) return;
+    void reload();
   }).catch(() => {
     watcherInitialized = false;
   });
 }
 
 async function reload(): Promise<void> {
-  if (!activePayload || !activePath || activeVirtual) return;
-  await openByRef(activePayload.documentRef, {
-    path: activePath,
-    preserveScroll: true,
-    allowLarge: true,
-  });
+  if (reloadInFlight || activeLoadRequestId !== null) return;
+  reloadInFlight = true;
+  try {
+    while (reloadPendingSessionId) {
+      const sessionId = reloadPendingSessionId;
+      const documentRef = reloadPendingDocumentRef;
+      reloadPendingSessionId = null;
+      reloadPendingDocumentRef = null;
+      if (
+        sessionId !== activeWatchSessionId
+        || !activePayload
+        || !sameDocument(documentRef, activePayload.documentRef)
+        || !activePath
+        || activeVirtual
+      ) continue;
+      await openByRef(activePayload.documentRef, {
+        path: activePath,
+        preserveScroll: true,
+        allowLarge: true,
+      });
+    }
+  } finally {
+    reloadInFlight = false;
+    if (reloadPendingSessionId && activeLoadRequestId === null) void reload();
+  }
 }
 
 export async function openByRef(
@@ -400,7 +446,10 @@ export async function openByRef(
     if (!sameDocument(documentRef, activePayload?.documentRef)) await release(documentRef);
     return null;
   } finally {
-    if (activeLoadRequestId === requestId) activeLoadRequestId = null;
+    if (activeLoadRequestId === requestId) {
+      activeLoadRequestId = null;
+      if (reloadPendingSessionId && !reloadInFlight) void reload();
+    }
   }
 }
 
@@ -582,8 +631,12 @@ export function resetDocumentForTest(): void {
   activeVirtual = false;
   activeLoadRequestId = null;
   activeWatchSessionId = null;
+  activeWatchDocumentRef = null;
   watchGeneration = 0;
   watcherInitialized = false;
+  reloadInFlight = false;
+  reloadPendingSessionId = null;
+  reloadPendingDocumentRef = null;
   interactionsBound = false;
   documentPaths.clear();
   renderedListeners.clear();

@@ -2,6 +2,8 @@
 
 import DOMPurify from 'dompurify';
 
+import { formatDisplayPath } from '../core/paths';
+
 export interface SanitizeOptions {
   documentPath: string;
   allowRemoteImages: boolean;
@@ -13,14 +15,55 @@ export function isSafeExternalUrl(href: string): boolean {
   return /^(https?:|mailto:)/i.test(href);
 }
 
-function documentDirectory(path: string): string {
-  return path.replace(/[\\/][^\\/]+$/, '');
+function decodeLocalPath(path: string): string {
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
+}
+
+function isAbsoluteLocalPath(href: string): boolean {
+  return /^[\\/]/.test(href) || /^[a-z]:[\\/]/i.test(href);
 }
 
 export function resolveLocalAsset(documentPath: string, href: string): string {
-  const base = documentDirectory(documentPath);
-  const separator = base.includes('\\') ? '\\' : '/';
-  return `${base}${separator}${href.replace(/^\.([\\/])/, '')}`;
+  const windowsPath = documentPath.includes('\\') || /^[a-z]:[\\/]/i.test(documentPath);
+  const normalizedDocument = formatDisplayPath(documentPath).replace(/\\/g, '/');
+  let root = '';
+  let rest = normalizedDocument;
+
+  const drive = /^([a-z]:)\/(.*)$/i.exec(normalizedDocument);
+  if (drive) {
+    root = `${drive[1]}/`;
+    rest = drive[2];
+  } else if (normalizedDocument.startsWith('//')) {
+    const share = normalizedDocument.slice(2).split('/');
+    if (share.length >= 2) {
+      root = `//${share[0]}/${share[1]}/`;
+      rest = share.slice(2).join('/');
+    }
+  } else if (normalizedDocument.startsWith('/')) {
+    root = '/';
+    rest = normalizedDocument.slice(1);
+  }
+
+  const lastSeparator = rest.lastIndexOf('/');
+  const directory = lastSeparator >= 0 ? rest.slice(0, lastSeparator + 1) : '';
+  const localHref = decodeLocalPath(href.split(/[?#]/, 1)[0]).replace(/\\/g, '/');
+  const stack: string[] = [];
+  for (const part of `${directory}${localHref}`.split('/')) {
+    if (!part || part === '.') continue;
+    if (part === '..') {
+      if (stack.length > 0) stack.pop();
+      else if (!root) stack.push('..');
+      continue;
+    }
+    stack.push(part);
+  }
+
+  const resolved = `${root}${stack.join('/')}`;
+  return windowsPath ? resolved.replace(/\//g, '\\') : resolved;
 }
 
 function isTrustedImageSource(href: string): boolean {
@@ -50,6 +93,10 @@ function transformImage(image: HTMLImageElement, options: SanitizeOptions): void
   }
 
   if (isTrustedImageSource(href)) return;
+  if (isAbsoluteLocalPath(href)) {
+    replaceWithNotice(image, '已阻止绝对路径图片');
+    return;
+  }
   if (/^[a-z][a-z0-9+.-]*:/i.test(href)) {
     replaceWithNotice(image, '已阻止不安全图片协议');
     return;

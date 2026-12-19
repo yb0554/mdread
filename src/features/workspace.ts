@@ -117,7 +117,7 @@ async function loadChildren(
     const entries = await listDirectory(workspace.id, relativePath, forceRefresh);
     target.replaceChildren();
     if (entries.length === 0) {
-      target.appendChild(treeNote('空文件夹'));
+      target.appendChild(treeNote('没有可阅读的 Markdown'));
       return true;
     }
     for (const entry of entries) {

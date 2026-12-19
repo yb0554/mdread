@@ -36,6 +36,7 @@ import {
   type ChunkPlan,
   type FindMatch,
   type HeadingMeta,
+  stripFrontmatter,
 } from './markdown-chunk';
 
 const LANGUAGES: Record<string, LanguageFn> = {
@@ -146,7 +147,7 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
   try {
     if (request.kind === 'prepare') {
       const startedAt = performance.now();
-      const lexed = parser.lexer(request.content);
+      const lexed = parser.lexer(stripFrontmatter(request.content));
       const plan = createChunkPlan(lexed);
       state = { documentId: request.requestId, plan };
       const response: PreparedResponse = {
