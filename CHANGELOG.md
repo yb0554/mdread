@@ -33,6 +33,7 @@ mdread 2.1 把阅读体验推进到真正的大文档与系统级入口：分块
 - 空文档显示明确提示而不是整窗空白；专注模式不再跨重启保留导致空白窗口。
 - macOS 文件关联通过 `RunEvent::Opened` 接收 AppleEvent，`open -a mdread file.md` 可正确打开文档。
 - 升级 RustSec 可修复的传递依赖（`event-listener`、`rustix`、`tokio`、`async-executor`、`pin-project-lite`）。
+- 发布校验清单只记录实际下载的分发包、SBOM 与便携版文件名，不再包含 AppImage、`.app` 等包内部文件或目录前缀。
 
 ### Release note
 
