@@ -1,12 +1,12 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "mdread",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "identifier": "com.mdread.reader",
   "build": {
-    "beforeDevCommand": "npm run dev",
+    "beforeDevCommand": "npm run quicklook:build && npm run dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "npm run build",
+    "beforeBuildCommand": "npm run quicklook:build && npm run build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -50,7 +50,11 @@
       }
     },
     "macOS": {
-      "minimumSystemVersion": "10.15"
+      "minimumSystemVersion": "10.15",
+      "signingIdentity": "-",
+      "files": {
+        "PlugIns/mdread-quicklook.appex": "quicklook/mdread-quicklook.appex"
+      }
     },
     "linux": {
       "deb": {

@@ -40,6 +40,25 @@
   margin-top: 0;
 }
 
+/* === Virtual chunks === */
+#markdown-content .virtual-spacer {
+  width: 100%;
+  pointer-events: none;
+}
+
+#markdown-content .md-chunk {
+  display: flow-root;
+}
+
+#markdown-content .md-chunk.is-first > :first-child {
+  margin-top: 0;
+}
+
+#markdown-content .md-chunk-placeholder {
+  visibility: hidden;
+  pointer-events: none;
+}
+
 #markdown-content p,
 #markdown-content ul,
 #markdown-content ol,

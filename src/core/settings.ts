@@ -26,6 +26,7 @@ export interface Settings {
   outlineVisible: boolean;
   focus: boolean;
   allowRemoteImages: boolean;
+  clipboardHotkey: boolean;
   workspaces: string[];
   recent: string[];
   favorites: string[];
@@ -56,6 +57,7 @@ const defaults = (): Settings => ({
   outlineVisible: true,
   focus: false,
   allowRemoteImages: false,
+  clipboardHotkey: true,
   workspaces: [],
   recent: [],
   favorites: [],
@@ -134,6 +136,7 @@ function sanitize(value: unknown): Settings {
     outlineVisible: raw.outlineVisible !== false,
     focus: raw.focus === true,
     allowRemoteImages: raw.allowRemoteImages === true,
+    clipboardHotkey: raw.clipboardHotkey !== false,
     workspaces: stringList(raw.workspaces),
     recent: stringList(raw.recent).slice(0, MAX_RECENT),
     favorites: stringList(raw.favorites).slice(0, MAX_FAVORITES),

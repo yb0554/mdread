@@ -16,6 +16,18 @@ export function joinPath(root: string, relativePath: string): string {
   return `${root}${separator}${relativePath.replace(/\//g, separator)}`;
 }
 
+/** Path of `filePath` inside `workspacePath`, or null when it lives elsewhere. */
+export function workspaceRelativePath(filePath: string, workspacePath: string): string | null {
+  const file = formatDisplayPath(filePath);
+  const root = formatDisplayPath(workspacePath).replace(/[\\/]+$/, '');
+  const normalizedFile = normalizePath(file);
+  const normalizedRoot = normalizePath(root);
+  const prefix = normalizedRoot.endsWith('/') ? normalizedRoot : `${normalizedRoot}/`;
+  if (!normalizedFile.startsWith(prefix)) return null;
+  const offset = root.length === 0 ? 1 : root.length + 1;
+  return file.slice(offset).replace(/\\/g, '/');
+}
+
 /** Comparable form of a path: unified separators, case-insensitive on Windows. */
 export function normalizePath(path: string): string {
   const unified = formatDisplayPath(path).replace(/[\\/]+/g, '/').replace(/\/$/, '');

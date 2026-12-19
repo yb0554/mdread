@@ -27,7 +27,17 @@ release-assets/
 *.sw?
 
 coverage/
+src-tauri/quicklook/mdread-quicklook.appex/
+src-tauri/quicklook/.build/
+
+# Generated benchmark runs (bench/report-local.json is the published baseline)
+bench/latest.json
+bench/report-small.json
+bench/report-ci.json
 
 # Local packaging output and audit reports
 release/
 npm-audit.json
+
+# Independently versioned private website repository
+/site/

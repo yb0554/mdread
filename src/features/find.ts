@@ -1,101 +1,85 @@
-/** In-document find: highlights every match and steps through them. */
+/** In-document find across virtualized chunks, with global counts and jumps. */
 
-import { icon } from '../core/icons';
 import { iconButton } from '../core/dom';
-import { findRanges } from '../core/text';
-import { onContentRendered } from './document';
+import { icon } from '../core/icons';
+import {
+  findInCurrentDocument,
+  focusDocumentFindMatch,
+  onContentRendered,
+  setDocumentFindQuery,
+} from './document';
+import type { FindMatch } from './markdown-parse';
 
-const MAX_MARKS = 3000;
-
-let marks: HTMLElement[] = [];
+let matches: FindMatch[] = [];
 let currentIndex = -1;
+let truncated = false;
 let query = '';
+let searchToken = 0;
+let searching = false;
 let initialized = false;
 
 const bar = (): HTMLElement | null => document.getElementById('find-bar');
 const input = (): HTMLInputElement | null => document.getElementById('find-input') as HTMLInputElement | null;
 const countLabel = (): HTMLElement | null => document.getElementById('find-count');
 
-export function clearMarks(): void {
-  const parents = new Set<Node>();
-  for (const mark of marks) {
-    const parent = mark.parentNode;
-    if (!parent) continue;
-    parent.replaceChild(document.createTextNode(mark.textContent ?? ''), mark);
-    parents.add(parent);
-  }
-  parents.forEach((parent) => parent.normalize());
-  marks = [];
-  currentIndex = -1;
-}
-
-function focusCurrent(scroll: boolean): void {
-  marks[currentIndex]?.classList.remove('current');
-  const mark = marks[currentIndex];
-  if (!mark) return;
-  mark.classList.add('current');
-  if (scroll) mark.scrollIntoView({ block: 'center', behavior: 'smooth' });
-}
-
 function updateCount(): void {
   const label = countLabel();
   if (!label) return;
-  if (!query) label.textContent = '';
-  else if (marks.length === 0) label.textContent = '无结果';
-  else label.textContent = `${currentIndex + 1} / ${marks.length}${marks.length >= MAX_MARKS ? '+' : ''}`;
+  if (!query) {
+    label.textContent = '';
+    label.title = '';
+  } else if (matches.length === 0) {
+    label.textContent = searching ? '…' : '无结果';
+    label.title = '';
+  } else {
+    label.textContent = `${currentIndex + 1} / ${matches.length}${truncated ? '+' : ''}`;
+    label.title = matches[currentIndex]?.snippet ?? '';
+  }
 }
 
-export function applyQuery(value: string): void {
-  clearMarks();
-  query = value;
-  if (!value) {
-    updateCount();
-    return;
-  }
-
-  const root = document.getElementById('markdown-content');
-  if (!root) return;
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-    acceptNode(node) {
-      const parent = (node as Text).parentElement;
-      if (!parent || parent.closest('mark, script, style, .copy-btn')) return NodeFilter.FILTER_REJECT;
-      return NodeFilter.FILTER_ACCEPT;
-    },
-  });
-  const nodes: Text[] = [];
-  while (walker.nextNode()) nodes.push(walker.currentNode as Text);
-
-  for (const node of nodes) {
-    if (marks.length >= MAX_MARKS) break;
-    const text = node.data;
-    const ranges = findRanges(text, value, MAX_MARKS - marks.length);
-    if (ranges.length === 0) continue;
-
-    const fragment = document.createDocumentFragment();
-    let cursor = 0;
-    for (const [start, end] of ranges) {
-      if (start > cursor) fragment.appendChild(document.createTextNode(text.slice(cursor, start)));
-      const mark = document.createElement('mark');
-      mark.className = 'find-hit';
-      mark.textContent = text.slice(start, end);
-      fragment.appendChild(mark);
-      marks.push(mark);
-      cursor = end;
-    }
-    if (cursor < text.length) fragment.appendChild(document.createTextNode(text.slice(cursor)));
-    node.parentNode?.replaceChild(fragment, node);
-  }
-
-  currentIndex = marks.length > 0 ? 0 : -1;
-  focusCurrent(true);
+async function focusMatch(index: number): Promise<void> {
+  currentIndex = index;
   updateCount();
+  const match = matches[currentIndex];
+  if (match) await focusDocumentFindMatch(match);
+}
+
+export function clearMarks(): void {
+  setDocumentFindQuery('');
+}
+
+export async function applyQuery(value: string): Promise<void> {
+  const token = ++searchToken;
+  query = value;
+  matches = [];
+  currentIndex = -1;
+  truncated = false;
+  searching = Boolean(value);
+  setDocumentFindQuery(value);
+  updateCount();
+  if (!value) return;
+
+  try {
+    const result = await findInCurrentDocument(value);
+    if (token !== searchToken) return;
+    matches = result.matches;
+    truncated = result.truncated;
+    searching = false;
+  } catch {
+    if (token !== searchToken) return;
+    matches = [];
+    truncated = false;
+    searching = false;
+  }
+  currentIndex = matches.length > 0 ? 0 : -1;
+  updateCount();
+  if (matches.length > 0) await focusMatch(0);
 }
 
 export function step(delta: number): void {
-  if (marks.length === 0) return;
-  currentIndex = (currentIndex + delta + marks.length) % marks.length;
-  focusCurrent(true);
-  updateCount();
+  if (matches.length === 0) return;
+  const next = (currentIndex + delta + matches.length) % matches.length;
+  void focusMatch(next);
 }
 
 export function openFind(): void {
@@ -105,15 +89,20 @@ export function openFind(): void {
   element.hidden = false;
   field.focus();
   field.select();
-  if (field.value && field.value !== query) applyQuery(field.value);
+  if (field.value && field.value !== query) void applyQuery(field.value);
 }
 
 export function closeFind(): void {
   const element = bar();
   if (!element || element.hidden) return;
   element.hidden = true;
-  clearMarks();
+  searchToken += 1;
   query = '';
+  matches = [];
+  currentIndex = -1;
+  truncated = false;
+  searching = false;
+  clearMarks();
   updateCount();
   document.getElementById('markdown-content')?.focus({ preventScroll: true });
 }
@@ -128,7 +117,7 @@ export function initFind(): void {
   const field = input();
   if (!field) return;
 
-  field.addEventListener('input', () => applyQuery(field.value));
+  field.addEventListener('input', () => { void applyQuery(field.value); });
   field.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') {
       event.preventDefault();
@@ -149,7 +138,7 @@ export function initFind(): void {
 
   onContentRendered(() => {
     const value = field.value;
-    if (isFindOpen() && value) applyQuery(value);
+    if (isFindOpen() && value) void applyQuery(value);
     else clearMarks();
   });
 }

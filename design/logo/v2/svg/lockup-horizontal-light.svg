@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 520" role="img" aria-labelledby="title">
+  <title id="title">mdread</title>
+  <defs>
+    <linearGradient id="markInk" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a2e29"/>
+      <stop offset="1" stop-color="#181b18"/>
+    </linearGradient>
+    <linearGradient id="markAccent" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e06b4b"/>
+      <stop offset="1" stop-color="#c84d34"/>
+    </linearGradient>
+  </defs>
+  <svg x="70" y="68" width="480" height="384" viewBox="176 250 672 538">
+    <path
+      fill="url(#markInk)"
+      d="M512 446C586 356 648 308 698 296C708 293 715 297 722 304L812 382V386H764C748 386 742 374 742 360V340C742 328 724 328 724 340V356C724 378 740 402 764 402H812V698C812 710 804 716 792 714C764 712 708 705 656 700V530C606 530 566 545 548 565C536 578 530 592 530 608V734C530 748 522 752 512 752C502 752 494 748 494 734V608C494 592 488 578 476 565C458 545 418 530 368 530V700C316 705 260 712 232 714C220 715 212 708 212 698V316C212 302 220 292 234 290C326 288 430 342 512 446Z"
+    />
+    <path d="M494 590C506 580 518 580 530 590V734C530 748 522 752 512 752C502 752 494 748 494 734Z" fill="url(#markAccent)"/>
+  </svg>
+  <text x="590" y="344" fill="#1e221e" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="236" font-weight="700" letter-spacing="-8">mdread</text>
+</svg>

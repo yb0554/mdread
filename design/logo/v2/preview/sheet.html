@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; padding: 44px; background: #ecebe7; color: #1d211d; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+      h1 { margin: 0 0 8px; font-size: 28px; letter-spacing: -.03em; }
+      .lede { margin: 0 0 30px; color: #646a64; font-size: 14px; }
+      h2 { margin: 34px 0 14px; font-size: 17px; }
+      .icons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+      .card { overflow: hidden; border: 1px solid #d4d2ca; border-radius: 20px; background: #faf9f6; box-shadow: 0 14px 36px rgba(35, 31, 24, .08); }
+      .card-head { display: flex; justify-content: space-between; padding: 16px 18px; border-bottom: 1px solid #e3e0d8; font-size: 13px; }
+      .card-head span { color: #7c817b; }
+      .light { padding: 28px 26px; background: #faf9f6; }
+      .dark { padding: 28px 26px; background: #151916; color: #f6f0e4; }
+      .hero { display: flex; align-items: center; gap: 22px; }
+      .hero img { width: 184px; height: 184px; }
+      .hero strong { font-size: 27px; letter-spacing: -.04em; }
+      .sizes { display: flex; align-items: flex-end; gap: 18px; margin-top: 18px; padding-top: 18px; border-top: 1px solid rgba(120, 120, 110, .2); }
+      .size { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 10px; opacity: .8; }
+      .size img { display: block; }
+      .s64 img { width: 64px; height: 64px; }
+      .s32 img { width: 32px; height: 32px; }
+      .s20 img { width: 20px; height: 20px; }
+      .marks { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; }
+      .mark-card { min-height: 220px; padding: 22px; border-radius: 20px; display: flex; flex-direction: column; justify-content: space-between; }
+      .mark-card.light-bg { background: #faf9f6; border: 1px solid #d4d2ca; }
+      .mark-card.dark-bg { background: #151916; color: #f6f0e4; border: 1px solid #2a302b; }
+      .mark-card img { width: 132px; height: 106px; object-fit: contain; align-self: center; }
+      .mark-card span { font-size: 12px; opacity: .72; }
+      .lockups { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+      .lockup { border-radius: 20px; padding: 28px 32px; min-height: 176px; display: flex; align-items: center; }
+      .lockup img { display: block; max-width: 100%; max-height: 110px; }
+      .lockup.light-bg { background: #faf9f6; border: 1px solid #d4d2ca; }
+      .lockup.dark-bg { background: #151916; border: 1px solid #2a302b; }
+      .lockup.mono-dark { background: #151916; border: 1px solid #2a302b; }
+      .lockups > .lockup:last-child { grid-column: 1 / -1; justify-content: center; }
+      .stacked { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+      .stacked .lockup { min-height: 280px; justify-content: center; }
+      .stacked img { max-height: 244px; }
+      .favicon-preview { display: flex; align-items: center; justify-content: center; gap: 22px; }
+      .favicon-preview img { width: 160px; height: 160px; max-height: none; }
+      .favicon-sizes { display: flex; align-items: flex-end; gap: 16px; }
+      .favicon-sizes img { display: block; max-height: none; }
+      .favicon-sizes .f64 { width: 64px; height: 64px; }
+      .favicon-sizes .f32 { width: 32px; height: 32px; }
+      .favicon-sizes .f20 { width: 20px; height: 20px; }
+    </style>
+  </head>
+  <body>
+    <h1>mdread · Logo v2</h1>
+    <p class="lede">M × 展开书页 · 暖纸 / 朱砂主模式，以及深色、松绿、单色和字标组合</p>
+
+    <h2>应用图标</h2>
+    <div class="icons">
+      <section class="card">
+        <div class="card-head"><strong>Paper · 主图标</strong><span>暖纸 / 墨黑 / 朱砂</span></div>
+        <div class="light">
+          <div class="hero"><img src="../svg/app-icon-paper.svg" /><strong>mdread</strong></div>
+          <div class="sizes">
+            <span class="size s64"><img src="../svg/app-icon-paper.svg" /><span>64</span></span>
+            <span class="size s32"><img src="../svg/app-icon-paper.svg" /><span>32</span></span>
+            <span class="size s20"><img src="../svg/app-icon-paper.svg" /><span>20</span></span>
+          </div>
+        </div>
+      </section>
+      <section class="card">
+        <div class="card-head"><strong>Ink · 深色模式</strong><span>墨黑 / 象牙白 / 朱砂</span></div>
+        <div class="light">
+          <div class="hero"><img src="../svg/app-icon-ink.svg" /><strong>mdread</strong></div>
+          <div class="sizes">
+            <span class="size s64"><img src="../svg/app-icon-ink.svg" /><span>64</span></span>
+            <span class="size s32"><img src="../svg/app-icon-ink.svg" /><span>32</span></span>
+            <span class="size s20"><img src="../svg/app-icon-ink.svg" /><span>20</span></span>
+          </div>
+        </div>
+      </section>
+      <section class="card">
+        <div class="card-head"><strong>Pine · 松绿备选</strong><span>松绿 / 奶油白 / 黄铜</span></div>
+        <div class="light">
+          <div class="hero"><img src="../svg/app-icon-pine.svg" /><strong>mdread</strong></div>
+          <div class="sizes">
+            <span class="size s64"><img src="../svg/app-icon-pine.svg" /><span>64</span></span>
+            <span class="size s32"><img src="../svg/app-icon-pine.svg" /><span>32</span></span>
+            <span class="size s20"><img src="../svg/app-icon-pine.svg" /><span>20</span></span>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <h2>独立标志</h2>
+    <div class="marks">
+      <div class="mark-card light-bg"><img src="../svg/mark-color.svg" /><span>Color · 浅色背景</span></div>
+      <div class="mark-card dark-bg"><img src="../svg/mark-reverse.svg" /><span>Reverse · 深色背景</span></div>
+      <div class="mark-card dark-bg"><img src="../svg/mark-pine.svg" /><span>Pine · 松绿备选</span></div>
+      <div class="mark-card light-bg"><img src="../svg/mark-mono-black.svg" /><span>Mono Black · 单色黑</span></div>
+      <div class="mark-card dark-bg"><img src="../svg/mark-mono-white.svg" /><span>Mono White · 单色白</span></div>
+    </div>
+
+    <h2>横向字标组合</h2>
+    <div class="lockups">
+      <div class="lockup light-bg"><img src="../svg/lockup-horizontal-light.svg" /></div>
+      <div class="lockup dark-bg"><img src="../svg/lockup-horizontal-dark.svg" /></div>
+      <div class="lockup dark-bg"><img src="../svg/lockup-horizontal-pine.svg" /></div>
+      <div class="lockup light-bg"><img src="../svg/lockup-horizontal-mono-black.svg" /></div>
+      <div class="lockup mono-dark"><img src="../svg/lockup-horizontal-mono-white.svg" /></div>
+    </div>
+
+    <h2>纵向字标组合</h2>
+    <div class="stacked">
+      <div class="lockup light-bg"><img src="../svg/lockup-stacked-light.svg" /></div>
+      <div class="lockup dark-bg"><img src="../svg/lockup-stacked-dark.svg" /></div>
+      <div class="lockup dark-bg"><img src="../svg/lockup-stacked-pine.svg" /></div>
+      <div class="lockup light-bg"><img src="../svg/lockup-stacked-mono-black.svg" /></div>
+      <div class="lockup dark-bg"><img src="../svg/lockup-stacked-mono-white.svg" /></div>
+      <div class="lockup light-bg">
+        <div class="favicon-preview">
+          <img class="f160" src="../svg/favicon.svg" alt="" />
+          <div class="favicon-sizes">
+            <img class="f64" src="../svg/favicon.svg" alt="" />
+            <img class="f32" src="../svg/favicon.svg" alt="" />
+            <img class="f20" src="../svg/favicon.svg" alt="" />
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

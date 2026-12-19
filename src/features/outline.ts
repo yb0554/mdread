@@ -1,18 +1,25 @@
-/** Document outline with a scroll spy that always reflects what is on screen. */
+/** Metadata-driven outline; works even when most of the document is unmounted. */
 
 import { button } from '../core/dom';
 import { getSettings, updateSettings } from '../core/settings';
-import { uniqueIds } from '../core/slug';
-import { onContentRendered } from './document';
+import {
+  activeDocumentHeadingIndex,
+  currentHeadings,
+  onContentRendered,
+  scrollToDocumentHeading,
+} from './document';
+import type { HeadingMeta } from './markdown-parse';
 
 const MIN_HEADINGS = 2;
 const NARROW_LAYOUT = '(max-width: 900px)';
-const ACTIVE_OFFSET = 120;
+const ROW_HEIGHT = 28;
+const OVERSCAN_PX = 180;
 
-let headings: HTMLElement[] = [];
-let items: HTMLButtonElement[] = [];
-let activeIndex = -1;
+let headings: readonly HeadingMeta[] = [];
+let activeIndex: number | null = null;
+let minimumLevel = 6;
 let frame: number | null = null;
+let renderFrame: number | null = null;
 let hasOutline = false;
 let drawerOpen = false;
 let initialized = false;
@@ -21,6 +28,78 @@ const narrowQuery = (): MediaQueryList => window.matchMedia(NARROW_LAYOUT);
 const outlinePanel = (): HTMLElement | null => document.getElementById('outline');
 const outlineTree = (): HTMLElement | null => document.getElementById('outline-tree');
 const scroller = (): HTMLElement | null => document.getElementById('content');
+
+export function visibleOutlineRange(
+  scrollTop: number,
+  clientHeight: number,
+  total: number,
+): { start: number; end: number } {
+  if (total <= 0) return { start: 0, end: 0 };
+  const top = Math.max(0, scrollTop);
+  const viewport = clientHeight > 0 ? clientHeight : 320;
+  const start = Math.max(
+    0,
+    Math.min(total - 1, Math.floor(Math.max(0, top - OVERSCAN_PX) / ROW_HEIGHT)),
+  );
+  const end = Math.min(
+    total,
+    Math.max(
+      start + 1,
+      Math.ceil((top + viewport + OVERSCAN_PX) / ROW_HEIGHT),
+    ),
+  );
+  return { start, end };
+}
+
+function renderWindow(): void {
+  renderFrame = null;
+  const tree = outlineTree();
+  if (!tree) return;
+  if (headings.length === 0) {
+    tree.replaceChildren();
+    return;
+  }
+  const { start, end } = visibleOutlineRange(
+    tree.scrollTop,
+    tree.clientHeight,
+    headings.length,
+  );
+  const leading = document.createElement('div');
+  leading.className = 'outline-spacer';
+  leading.style.height = `${start * ROW_HEIGHT}px`;
+  leading.setAttribute('aria-hidden', 'true');
+  const trailing = document.createElement('div');
+  trailing.className = 'outline-spacer';
+  trailing.style.height = `${(headings.length - end) * ROW_HEIGHT}px`;
+  trailing.setAttribute('aria-hidden', 'true');
+
+  const fragment = document.createDocumentFragment();
+  fragment.appendChild(leading);
+  for (let index = start; index < end; index += 1) {
+    const heading = headings[index];
+    const item = button({
+      className: `outline-item${index === activeIndex ? ' active' : ''}`,
+      text: heading.text,
+      title: heading.text,
+      onClick: () => {
+        void scrollToDocumentHeading(heading.id).then(() => scheduleUpdate());
+        if (narrowQuery().matches) toggleOutline(false);
+      },
+    });
+    item.dataset.target = heading.id;
+    item.dataset.level = String(Math.max(0, heading.level - minimumLevel));
+    item.dataset.outlineIndex = String(index);
+    if (index === activeIndex) item.setAttribute('aria-current', 'true');
+    fragment.appendChild(item);
+  }
+  fragment.appendChild(trailing);
+  tree.replaceChildren(fragment);
+}
+
+function scheduleWindowRender(): void {
+  if (renderFrame !== null) return;
+  renderFrame = requestAnimationFrame(renderWindow);
+}
 
 function syncVisibility(): void {
   const panel = outlinePanel();
@@ -40,31 +119,38 @@ function syncVisibility(): void {
     panel.removeAttribute('role');
     panel.removeAttribute('aria-label');
   }
+  if (visible) scheduleWindowRender();
+}
+
+function setActive(next: number | null): void {
+  if (next === activeIndex) return;
+  const tree = outlineTree();
+  const previous = activeIndex === null
+    ? null
+    : tree?.querySelector<HTMLButtonElement>(`[data-outline-index="${activeIndex}"]`);
+  const nextIndex = next !== null && next >= 0 && next < headings.length ? next : null;
+  const current = nextIndex === null
+    ? null
+    : tree?.querySelector<HTMLButtonElement>(`[data-outline-index="${nextIndex}"]`);
+  previous?.classList.remove('active');
+  previous?.removeAttribute('aria-current');
+  current?.classList.add('active');
+  current?.setAttribute('aria-current', 'true');
+  activeIndex = nextIndex;
+  if (tree && nextIndex !== null && tree.clientHeight > 0) {
+    const top = nextIndex * ROW_HEIGHT;
+    if (top < tree.scrollTop || top + ROW_HEIGHT > tree.scrollTop + tree.clientHeight) {
+      const target = Math.max(0, top - tree.clientHeight / 2 + ROW_HEIGHT / 2);
+      if (!current) renderWindow();
+      tree.scrollTop = target;
+      scheduleWindowRender();
+    }
+  }
 }
 
 function updateActive(): void {
-  const content = scroller();
-  if (!content || headings.length === 0) return;
-  const threshold = content.getBoundingClientRect().top + ACTIVE_OFFSET;
-  let index = 0;
-  for (let cursor = 0; cursor < headings.length; cursor += 1) {
-    if (headings[cursor].getBoundingClientRect().top <= threshold) index = cursor;
-    else break;
-  }
-  if (index === activeIndex) return;
-  items[activeIndex]?.classList.remove('active');
-  items[index]?.classList.add('active');
-  items[index]?.setAttribute('aria-current', 'true');
-  items[activeIndex]?.removeAttribute('aria-current');
-  activeIndex = index;
-  const tree = outlineTree();
-  const item = items[index];
-  if (tree && item) {
-    const top = item.offsetTop;
-    if (top < tree.scrollTop || top > tree.scrollTop + tree.clientHeight - item.offsetHeight) {
-      tree.scrollTop = Math.max(0, top - tree.clientHeight / 2);
-    }
-  }
+  if (!hasOutline) return;
+  setActive(activeDocumentHeadingIndex());
 }
 
 function updateProgress(): void {
@@ -86,8 +172,7 @@ function scheduleUpdate(): void {
 
 function clearOutline(): void {
   headings = [];
-  items = [];
-  activeIndex = -1;
+  activeIndex = null;
   hasOutline = false;
   outlineTree()?.replaceChildren();
   syncVisibility();
@@ -96,49 +181,37 @@ function clearOutline(): void {
 function buildOutline(): void {
   const content = document.getElementById('markdown-content');
   const tree = outlineTree();
-  if (!content || !tree || content.hidden) {
+  const nextHeadings = currentHeadings();
+  if (!content || !tree || content.hidden || nextHeadings.length < MIN_HEADINGS) {
     clearOutline();
     return;
   }
 
-  const found = [...content.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6')];
-  if (found.length < MIN_HEADINGS) {
-    clearOutline();
-    return;
+  headings = nextHeadings;
+  minimumLevel = 6;
+  for (const heading of nextHeadings) {
+    if (heading.level < minimumLevel) minimumLevel = heading.level;
   }
-
-  const ids = uniqueIds(found.map((heading) => heading.textContent ?? ''));
-  const minLevel = Math.min(...found.map((heading) => Number(heading.tagName[1])));
-  headings = found;
-  items = found.map((heading, index) => {
-    heading.id = ids[index];
-    const item = button({
-      className: 'outline-item',
-      text: heading.textContent || `(标题 ${index + 1})`,
-      title: heading.textContent || '',
-      onClick: () => {
-        heading.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        if (narrowQuery().matches) toggleOutline(false);
-      },
-    });
-    item.dataset.target = ids[index];
-    item.dataset.level = String(Number(heading.tagName[1]) - minLevel);
-    return item;
-  });
-  activeIndex = -1;
-  tree.replaceChildren(...items);
+  activeIndex = null;
+  tree.scrollTop = 0;
   hasOutline = true;
   syncVisibility();
+  renderWindow();
   scheduleUpdate();
 }
 
 export function toggleOutline(force?: boolean): void {
+  const wasDrawerOpen = drawerOpen;
   if (narrowQuery().matches) {
     drawerOpen = force ?? !drawerOpen;
   } else {
     updateSettings({ outlineVisible: force ?? !getSettings().outlineVisible });
   }
   syncVisibility();
+  if (narrowQuery().matches && drawerOpen !== wasDrawerOpen) {
+    updateActive();
+    scheduleWindowRender();
+  }
 }
 
 export function initOutline(): void {
@@ -148,20 +221,32 @@ export function initOutline(): void {
   document.getElementById('outline-toggle')?.addEventListener('click', () => toggleOutline());
   document.getElementById('outline-close')?.addEventListener('click', () => toggleOutline(false));
   scroller()?.addEventListener('scroll', scheduleUpdate, { passive: true });
-  outlineTree()?.addEventListener('keydown', (event) => {
+  const tree = outlineTree();
+  tree?.addEventListener('scroll', scheduleWindowRender, { passive: true });
+  tree?.addEventListener('keydown', (event) => {
     const active = document.activeElement as HTMLElement | null;
-    if (!active?.matches('.outline-item')) return;
-    const index = items.indexOf(active as HTMLButtonElement);
-    if (index < 0) return;
+    const index = Number(active?.dataset.outlineIndex);
+    if (!active?.matches('.outline-item') || !Number.isFinite(index)) return;
+    const focusIndex = (next: number): void => {
+      if (!tree || headings.length === 0) return;
+      const target = Math.min(headings.length - 1, Math.max(0, next));
+      const top = target * ROW_HEIGHT;
+      if (top < tree.scrollTop || top + ROW_HEIGHT > tree.scrollTop + tree.clientHeight) {
+        tree.scrollTop = Math.max(0, top - tree.clientHeight / 2 + ROW_HEIGHT / 2);
+      }
+      renderWindow();
+      tree.querySelector<HTMLButtonElement>(`[data-outline-index="${target}"]`)?.focus();
+    };
     const move = (next: number): void => {
       event.preventDefault();
-      items[Math.min(items.length - 1, Math.max(0, next))]?.focus();
+      focusIndex(next);
     };
     if (event.key === 'ArrowDown') move(index + 1);
     else if (event.key === 'ArrowUp') move(index - 1);
     else if (event.key === 'Home') move(0);
-    else if (event.key === 'End') move(items.length - 1);
+    else if (event.key === 'End') move(headings.length - 1);
   });
+  window.addEventListener('resize', scheduleWindowRender);
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && narrowQuery().matches && drawerOpen) toggleOutline(false);
   });
@@ -172,4 +257,17 @@ export function initOutline(): void {
   onContentRendered(buildOutline);
   syncVisibility();
   updateProgress();
+}
+
+export function resetOutlineForTest(): void {
+  if (frame !== null) cancelAnimationFrame(frame);
+  if (renderFrame !== null) cancelAnimationFrame(renderFrame);
+  frame = null;
+  renderFrame = null;
+  headings = [];
+  activeIndex = null;
+  minimumLevel = 6;
+  hasOutline = false;
+  drawerOpen = false;
+  initialized = false;
 }

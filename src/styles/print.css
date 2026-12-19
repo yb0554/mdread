@@ -42,6 +42,15 @@
     color: #000 !important;
   }
 
+  #markdown-content .virtual-spacer {
+    display: none !important;
+  }
+
+  #markdown-content .md-chunk {
+    display: flow-root;
+    visibility: visible !important;
+  }
+
   * {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;

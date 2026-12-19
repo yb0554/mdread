@@ -104,27 +104,6 @@ pub fn modified_at(path: &Path) -> u64 {
         .unwrap_or_default()
 }
 
-/// Turn process arguments into canonical Markdown file paths.
-pub fn collect_markdown_launch_paths(
-    arguments: impl IntoIterator<Item = String>,
-    current_directory: &Path,
-) -> Vec<String> {
-    arguments
-        .into_iter()
-        .filter(|argument| !argument.starts_with('-'))
-        .filter_map(|argument| {
-            let candidate = PathBuf::from(argument);
-            let candidate = if candidate.is_absolute() {
-                candidate
-            } else {
-                current_directory.join(candidate)
-            };
-            let path = fs::canonicalize(candidate).ok()?;
-            (path.is_file() && is_markdown(&path)).then(|| path.to_string_lossy().to_string())
-        })
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -198,33 +177,5 @@ mod tests {
         assert!(canonical_workspace_member(&canonical_workspace, &outside).is_none());
 
         fs::remove_dir_all(root).expect("remove temporary workspace");
-    }
-
-    #[test]
-    fn collects_only_existing_markdown_launch_paths() {
-        let root = temp_dir("launch-paths");
-        let markdown = root.join("guide.md");
-        let non_markdown = root.join("notes.txt");
-        fs::write(&markdown, "# Guide").expect("write Markdown fixture");
-        fs::write(&non_markdown, "not Markdown").expect("write text fixture");
-
-        let paths = collect_markdown_launch_paths(
-            vec![
-                "--debug".to_string(),
-                "guide.md".to_string(),
-                "notes.txt".to_string(),
-                "missing.md".to_string(),
-            ],
-            &root,
-        );
-
-        assert_eq!(
-            paths,
-            vec![fs::canonicalize(&markdown)
-                .unwrap()
-                .to_string_lossy()
-                .to_string()]
-        );
-        fs::remove_dir_all(root).expect("remove temporary launch directory");
     }
 }

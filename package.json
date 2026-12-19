@@ -1,34 +1,39 @@
 {
   "name": "mdread",
   "private": true,
-  "version": "2.0.0",
+  "version": "2.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
+    "quicklook:build": "node scripts/build-quicklook.cjs",
     "version-check": "node scripts/check-version.cjs",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "check": "npm run version-check && npm run build",
+    "bench": "node scripts/benchmark.mjs",
+    "bench:local": "node scripts/benchmark.mjs --profile=local",
+    "bench:ci": "node scripts/benchmark.mjs --profile=ci",
+    "check": "npm run version-check && npm run quicklook:build && npm run build",
     "generate:sbom": "node scripts/generate-sbom.cjs",
     "generate:checksums": "node scripts/generate-checksums.cjs"
   },
   "dependencies": {
-    "@tauri-apps/api": "^2",
-    "@tauri-apps/plugin-dialog": "^2",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
     "@tauri-apps/plugin-opener": "^2.5.4",
     "dompurify": "^3.4.11",
     "highlight.js": "^11.11.1",
     "marked": "^15"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2",
-    "@vitest/coverage-v8": "^3.2.7",
+    "@tauri-apps/cli": "^2.13.1",
+    "@vitest/coverage-v8": "^4.1.12",
     "jsdom": "^26.1.0",
+    "playwright-core": "^1.66.1",
     "typescript": "~5.6.2",
     "vite": "^6.0.3",
-    "vitest": "^3.2.7"
+    "vitest": "^4.1.12"
   }
 }

@@ -6,6 +6,7 @@ export interface SanitizeOptions {
   documentPath: string;
   allowRemoteImages: boolean;
   assetUrl: (path: string) => string;
+  headingIds?: readonly string[];
 }
 
 export function isSafeExternalUrl(href: string): boolean {
@@ -87,5 +88,11 @@ export function sanitizeAndTransformMarkdown(rawHtml: string, options: SanitizeO
   template.innerHTML = sanitized;
   template.content.querySelectorAll<HTMLImageElement>('img').forEach((image) => transformImage(image, options));
   template.content.querySelectorAll<HTMLAnchorElement>('a[href], a:not([href])').forEach(transformLink);
+  if (options.headingIds?.length) {
+    const headings = template.content.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6');
+    options.headingIds.forEach((id, index) => {
+      headings[index]?.setAttribute('id', id);
+    });
+  }
   return template.innerHTML;
 }

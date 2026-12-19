@@ -3,10 +3,14 @@
 import { invoke } from '@tauri-apps/api/core';
 
 import type {
+  HotkeyStatus,
+  LaunchPayload,
+  QuickLookStatus,
   DocumentPayload,
   DocumentRef,
   FileEntry,
   SearchResponse,
+  StdinDocument,
   WorkspaceDescriptor,
   WorkspaceDocument,
 } from './types';
@@ -40,5 +44,11 @@ export const api = {
     limit = 100,
   ) => invoke<SearchResponse>('search_workspace', { workspaceId, query, mode, requestId, limit }),
   cancelSearch: (requestId: string) => invoke<void>('cancel_search', { requestId }),
-  takeInitialLaunchPaths: () => invoke<string[]>('take_initial_launch_paths'),
+  takeInitialLaunch: () => invoke<LaunchPayload>('take_initial_launch'),
+  readClipboardMarkdown: () => invoke<StdinDocument>('read_clipboard_markdown'),
+  clipboardHotkeyStatus: () => invoke<HotkeyStatus>('clipboard_hotkey_status'),
+  setClipboardHotkey: (enabled: boolean) => invoke<HotkeyStatus>('set_clipboard_hotkey', { enabled }),
+  quicklookStatus: () => invoke<QuickLookStatus>('quicklook_status'),
+  installQuickLook: () => invoke<QuickLookStatus>('install_quicklook'),
+  uninstallQuickLook: () => invoke<QuickLookStatus>('uninstall_quicklook'),
 };

@@ -1,7 +1,6 @@
 /**
- * Document lifecycle: authorize → read → parse in a worker → sanitize →
- * paint, with latest-wins request ids so a slow document can never overwrite
- * a newer one, and a single file watcher for the document on screen.
+ * Document lifecycle: authorize → read → chunk in a worker → sanitize and
+ * virtualize, with latest-wins request ids and a watcher for disk documents.
  */
 
 import { convertFileSrc } from '@tauri-apps/api/core';
@@ -12,9 +11,13 @@ import { openUrl } from '@tauri-apps/plugin-opener';
 import { api } from '../core/ipc';
 import { getSettings, recallPosition, rememberPosition, updateSettings } from '../core/settings';
 import { toAppError, type AppError, type DocumentPayload, type DocumentRef } from '../core/types';
-import { addCopyButtons } from './code-copy';
-import { cancelParse, parseMarkdown } from './markdown-parse';
-import { isSafeExternalUrl, sanitizeAndTransformMarkdown } from './markdown-sanitize';
+import { cancelParse, prepareMarkdown, type FindMatch, type HeadingMeta } from './markdown-parse';
+import { isSafeExternalUrl } from './markdown-sanitize';
+import {
+  DocumentVirtualizer,
+  type PrintSession,
+  type VirtualStats,
+} from './virtual-render';
 
 interface FileChangedEvent {
   sessionId: string;
@@ -27,6 +30,21 @@ export interface OpenOptions {
   allowLarge?: boolean;
 }
 
+export interface VirtualDocumentInput {
+  name: string;
+  content: string;
+  encoding: string;
+  byteSize: number;
+  warnings: string[];
+}
+
+export interface DocumentRenderStats extends VirtualStats {
+  prepareMs: number;
+  contentChars: number;
+  virtual: boolean;
+  headingCount: number;
+}
+
 const renderedListeners = new Set<() => void>();
 const loadedListeners = new Set<(payload: DocumentPayload, path: string) => void>();
 const documentPaths = new Map<string, string>();
@@ -34,6 +52,8 @@ const documentPaths = new Map<string, string>();
 let latestRequestId = 0;
 let activePayload: DocumentPayload | null = null;
 let activePath: string | null = null;
+let activeDisplayPath = '';
+let activeVirtual = false;
 let activeLoadRequestId: number | null = null;
 let activeWatchSessionId: string | null = null;
 let watchGeneration = 0;
@@ -41,6 +61,24 @@ let watchChain: Promise<void> = Promise.resolve();
 let watcherInitialized = false;
 let positionTimer: number | null = null;
 let idleNodes: Node[] | null = null;
+let activeVirtualizer: DocumentVirtualizer | null = null;
+let activeHeadings: HeadingMeta[] = [];
+let interactionsBound = false;
+let renderStats: DocumentRenderStats = {
+  totalChunks: 0,
+  mountedChunks: 0,
+  cachedChunks: 0,
+  measuredChunks: 0,
+  totalHeight: 0,
+  visibleStart: 0,
+  visibleEnd: 0,
+  firstPaintMs: 0,
+  openMs: 0,
+  prepareMs: 0,
+  contentChars: 0,
+  virtual: false,
+  headingCount: 0,
+};
 
 const contentElement = (): HTMLElement => document.getElementById('markdown-content') as HTMLElement;
 const emptyElement = (): HTMLElement => document.getElementById('empty-state') as HTMLElement;
@@ -50,13 +88,25 @@ function captureIdleState(): void {
   idleNodes ??= [...emptyElement().childNodes].map((node) => node.cloneNode(true));
 }
 
+function destroyVirtualizer(): void {
+  activeVirtualizer?.destroy();
+  activeVirtualizer = null;
+  activeHeadings = [];
+}
+
+function notifyRendered(): void {
+  requestAnimationFrame(() => renderedListeners.forEach((listener) => listener()));
+}
+
 export function showIdleState(): void {
   captureIdleState();
+  destroyVirtualizer();
   const empty = emptyElement();
   empty.replaceChildren(...(idleNodes ?? []).map((node) => node.cloneNode(true)));
   empty.hidden = false;
   empty.dataset.state = 'idle';
   contentElement().hidden = true;
+  notifyRendered();
 }
 
 function showLoading(message = '正在加载…'): void {
@@ -72,6 +122,7 @@ function showLoading(message = '正在加载…'): void {
 }
 
 function showError(error: AppError): void {
+  destroyVirtualizer();
   const empty = emptyElement();
   empty.replaceChildren();
   const title = document.createElement('p');
@@ -89,6 +140,7 @@ function showError(error: AppError): void {
 
 /** An empty file must never look like a broken window. */
 function showEmptyDocument(): void {
+  destroyVirtualizer();
   const empty = emptyElement();
   empty.replaceChildren();
   const title = document.createElement('p');
@@ -101,75 +153,133 @@ function showEmptyDocument(): void {
   empty.hidden = false;
   empty.dataset.state = 'empty';
   contentElement().hidden = true;
+  notifyRendered();
 }
 
 async function setDocumentTitle(name: string): Promise<void> {
   const title = `${name} — mdread`;
   document.title = title;
-  await getCurrentWindow().setTitle(title).catch(() => undefined);
-}
-
-function notifyRendered(): void {
-  requestAnimationFrame(() => renderedListeners.forEach((listener) => listener()));
+  try {
+    await getCurrentWindow().setTitle(title).catch(() => undefined);
+  } catch {
+    // The benchmark harness runs outside Tauri.
+  }
 }
 
 function bindContentInteractions(content: HTMLElement): void {
-  content.querySelectorAll<HTMLAnchorElement>('a[href]').forEach((anchor) => {
-    anchor.addEventListener('click', (event) => {
-      const href = anchor.getAttribute('href') || '';
-      if (href.startsWith('#')) {
-        event.preventDefault();
-        document.getElementById(decodeURIComponent(href.slice(1)))
-          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        return;
-      }
-      if (isSafeExternalUrl(href)) {
-        event.preventDefault();
-        void openUrl(href).catch(() => window.open(href, '_blank', 'noopener,noreferrer'));
-      }
-    });
+  if (interactionsBound) return;
+  interactionsBound = true;
+  content.addEventListener('click', (event) => {
+    const target = event.target as HTMLElement;
+    const anchor = target.closest<HTMLAnchorElement>('a[href]');
+    if (!anchor) return;
+    const href = anchor.getAttribute('href') || '';
+    if (href.startsWith('#')) {
+      event.preventDefault();
+      const id = decodeURIComponent(href.slice(1));
+      void activeVirtualizer?.scrollToHeading(id).then((handled) => {
+        if (!handled) document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+      return;
+    }
+    if (isSafeExternalUrl(href)) {
+      event.preventDefault();
+      void openUrl(href).catch(() => window.open(href, '_blank', 'noopener,noreferrer'));
+    }
   });
+}
+
+function currentScrollRatio(): number {
+  const element = scroller();
+  const maximum = element.scrollHeight - element.clientHeight;
+  return maximum > 0 ? element.scrollTop / maximum : 0;
 }
 
 async function renderPayload(
   payload: DocumentPayload,
   path: string,
-  options: { requestId: number; preserveScroll: boolean },
+  options: {
+    requestId: number;
+    preserveScroll: boolean;
+    virtual: boolean;
+  },
 ): Promise<boolean> {
   const content = contentElement();
   const empty = emptyElement();
-
-  const { html: rawHtml } = await parseMarkdown(payload.content, options.requestId);
-  if (options.requestId !== latestRequestId) return false;
-
-  const html = sanitizeAndTransformMarkdown(rawHtml, {
-    documentPath: path,
-    allowRemoteImages: getSettings().allowRemoteImages,
-    assetUrl: convertFileSrc,
-  });
+  const startedAt = performance.now();
+  const previousRatio = currentScrollRatio();
+  const { chunks, headings, totalChars, elapsedMs, documentId } = await prepareMarkdown(
+    payload.content,
+    options.requestId,
+  );
   if (options.requestId !== latestRequestId) return false;
 
   await setDocumentTitle(payload.name);
   if (options.requestId !== latestRequestId) return false;
 
-  content.innerHTML = html;
+  destroyVirtualizer();
+  activePayload = payload;
+  activePath = options.virtual ? null : path;
+  activeDisplayPath = path;
+  activeVirtual = options.virtual;
+  activeHeadings = headings;
   bindContentInteractions(content);
-  addCopyButtons(content);
+
   if (payload.content.trim().length === 0) {
     showEmptyDocument();
-  } else {
-    empty.hidden = true;
-    content.hidden = false;
+    renderStats = {
+      ...renderStats,
+      totalChunks: 0,
+      mountedChunks: 0,
+      cachedChunks: 0,
+      measuredChunks: 0,
+      totalHeight: 0,
+      visibleStart: 0,
+      visibleEnd: 0,
+      firstPaintMs: performance.now() - startedAt,
+      openMs: performance.now() - startedAt,
+      prepareMs: elapsedMs,
+      contentChars: totalChars,
+      virtual: options.virtual,
+      headingCount: headings.length,
+    };
+    loadedListeners.forEach((listener) => listener(payload, path));
+    return true;
   }
-  activePayload = payload;
-  activePath = path;
 
-  if (!options.preserveScroll) {
-    const element = scroller();
-    const ratio = recallPosition(path, payload.modifiedAt);
-    element.scrollTop = ratio === null ? 0 : ratio * (element.scrollHeight - element.clientHeight);
+  empty.hidden = true;
+  content.hidden = false;
+  const renderer = new DocumentVirtualizer({
+    container: content,
+    scroller: scroller(),
+    documentId,
+    chunks,
+    headings,
+    documentPath: path,
+    allowRemoteImages: getSettings().allowRemoteImages,
+    assetUrl: convertFileSrc,
+    openedAt: startedAt,
+  });
+  activeVirtualizer = renderer;
+
+  let initialRatio: number | null = null;
+  if (options.preserveScroll) initialRatio = previousRatio;
+  else if (!options.virtual) initialRatio = recallPosition(path, payload.modifiedAt);
+
+  await renderer.open(initialRatio);
+  if (options.requestId !== latestRequestId) {
+    renderer.destroy();
+    return false;
   }
 
+  const stats = renderer.stats();
+  renderStats = {
+    ...stats,
+    prepareMs: elapsedMs,
+    contentChars: totalChars,
+    virtual: options.virtual,
+    headingCount: headings.length,
+  };
   notifyRendered();
   loadedListeners.forEach((listener) => listener(payload, path));
   return true;
@@ -184,6 +294,17 @@ async function release(documentRef: DocumentRef | null | undefined): Promise<voi
   if (!documentId) return;
   documentPaths.delete(documentId);
   await api.releaseDocument(documentId).catch(() => undefined);
+}
+
+function stopWatch(): Promise<void> {
+  const generation = ++watchGeneration;
+  watchChain = watchChain.catch(() => undefined).then(async () => {
+    const previous = activeWatchSessionId;
+    activeWatchSessionId = null;
+    if (previous) await api.unwatchDocument(previous).catch(() => undefined);
+    if (generation !== watchGeneration) return;
+  });
+  return watchChain;
 }
 
 function replaceWatch(documentRef: DocumentRef): void {
@@ -210,7 +331,7 @@ function initWatcher(): void {
   if (watcherInitialized) return;
   watcherInitialized = true;
   void listen<FileChangedEvent>('file-changed', (event) => {
-    if (activeLoadRequestId !== null) return;
+    if (activeLoadRequestId !== null || activeVirtual) return;
     if (event.payload.sessionId === activeWatchSessionId && activePayload && activePath) {
       void reload();
     }
@@ -220,7 +341,7 @@ function initWatcher(): void {
 }
 
 async function reload(): Promise<void> {
-  if (!activePayload || !activePath) return;
+  if (!activePayload || !activePath || activeVirtual) return;
   await openByRef(activePayload.documentRef, {
     path: activePath,
     preserveScroll: true,
@@ -249,7 +370,7 @@ export async function openByRef(
       const size = structured.byteSize
         ? `${(structured.byteSize / 1024 / 1024).toFixed(1)} MiB`
         : '这个文件';
-      if (!window.confirm(`${size} 的 Markdown 可能影响性能。是否继续打开？`)) {
+      if (!window.confirm(`${size} 的 Markdown 可能占用大量内存。是否继续打开？`)) {
         if (requestId === latestRequestId) showIdleState();
         return null;
       }
@@ -264,6 +385,7 @@ export async function openByRef(
     const rendered = await renderPayload(payload, options.path, {
       requestId,
       preserveScroll: options.preserveScroll === true,
+      virtual: false,
     });
     if (!rendered) {
       if (!sameDocument(payload.documentRef, activePayload?.documentRef)) await release(payload.documentRef);
@@ -276,6 +398,43 @@ export async function openByRef(
   } catch (error) {
     if (requestId === latestRequestId) showError(toAppError(error));
     if (!sameDocument(documentRef, activePayload?.documentRef)) await release(documentRef);
+    return null;
+  } finally {
+    if (activeLoadRequestId === requestId) activeLoadRequestId = null;
+  }
+}
+
+export async function openVirtualDocument(
+  input: VirtualDocumentInput,
+  label: string,
+): Promise<DocumentPayload | null> {
+  const requestId = ++latestRequestId;
+  const previous = activePayload;
+  activeLoadRequestId = requestId;
+  cancelParse();
+  showLoading();
+  const payload: DocumentPayload = {
+    documentRef: {},
+    name: input.name,
+    content: input.content,
+    encoding: input.encoding,
+    byteSize: input.byteSize,
+    modifiedAt: 0,
+    warnings: input.warnings,
+  };
+
+  try {
+    await stopWatch();
+    const rendered = await renderPayload(payload, label, {
+      requestId,
+      preserveScroll: false,
+      virtual: true,
+    });
+    if (!rendered) return null;
+    if (previous?.documentRef.documentId) await release(previous.documentRef);
+    return payload;
+  } catch (error) {
+    if (requestId === latestRequestId) showError(toAppError(error));
     return null;
   } finally {
     if (activeLoadRequestId === requestId) activeLoadRequestId = null;
@@ -300,13 +459,75 @@ export function currentPath(): string | null {
   return activePath;
 }
 
+export function currentDisplayPath(): string {
+  return activeDisplayPath;
+}
+
+export function currentHeadings(): readonly HeadingMeta[] {
+  return activeHeadings;
+}
+
 export function knownDocumentPath(documentId: string): string | undefined {
   return documentPaths.get(documentId);
 }
 
 export async function revealCurrentDocument(): Promise<void> {
-  if (!activePayload) return;
+  if (!activePayload || activeVirtual) return;
   await api.revealDocument(activePayload.documentRef);
+}
+
+export async function scrollToDocumentHeading(id: string): Promise<boolean> {
+  return activeVirtualizer?.scrollToHeading(id) ?? false;
+}
+
+export async function scrollDocumentToRatio(ratio: number): Promise<void> {
+  await activeVirtualizer?.scrollToRatio(ratio);
+}
+
+export function activeDocumentHeadingIndex(): number {
+  return activeVirtualizer?.activeHeadingIndex() ?? -1;
+}
+
+export function setDocumentFindQuery(query: string): void {
+  activeVirtualizer?.setFindQuery(query);
+}
+
+export async function focusDocumentFindMatch(match: FindMatch): Promise<void> {
+  await activeVirtualizer?.focusFindMatch(match);
+}
+
+export async function findInCurrentDocument(query: string): Promise<{
+  matches: FindMatch[];
+  total: number;
+  truncated: boolean;
+  elapsedMs: number;
+}> {
+  if (!activeVirtualizer) {
+    return { matches: [], total: 0, truncated: false, elapsedMs: 0 };
+  }
+  return activeVirtualizer.find(query);
+}
+
+export function getDocumentRenderStats(): DocumentRenderStats {
+  if (activeVirtualizer) {
+    renderStats = {
+      ...renderStats,
+      ...activeVirtualizer.stats(),
+    };
+  }
+  return { ...renderStats };
+}
+
+export function virtualDocumentStats(): VirtualStats | null {
+  return activeVirtualizer?.stats() ?? null;
+}
+
+export async function prepareDocumentPrint(): Promise<PrintSession | null> {
+  return activeVirtualizer?.prepareForPrint() ?? null;
+}
+
+export function refreshDocumentLayout(): void {
+  void activeVirtualizer?.refreshLayout();
 }
 
 export function onContentRendered(listener: () => void): () => void {
@@ -325,21 +546,27 @@ export function areRemoteImagesAllowed(): boolean {
 
 export async function setRemoteImagesAllowed(allowed: boolean): Promise<void> {
   updateSettings({ allowRemoteImages: allowed });
-  // A document that is still loading must not be invalidated by a preference
-  // change; it will pick the new value up when it renders.
-  if (!activePayload || !activePath || activeLoadRequestId !== null) return;
+  if (!activePayload || activeLoadRequestId !== null) return;
   const requestId = ++latestRequestId;
-  await renderPayload(activePayload, activePath, { requestId, preserveScroll: true });
+  try {
+    await renderPayload(activePayload, activeDisplayPath, {
+      requestId,
+      preserveScroll: true,
+      virtual: activeVirtual,
+    });
+  } catch (error) {
+    if (requestId === latestRequestId) showError(toAppError(error));
+  }
 }
 
-/** Persist the reading position of the current document (debounced). */
+/** Persist the reading position of the current disk document (debounced). */
 export function initPositionTracking(): void {
   const element = scroller();
   element.addEventListener('scroll', () => {
     if (positionTimer !== null) window.clearTimeout(positionTimer);
     positionTimer = window.setTimeout(() => {
       positionTimer = null;
-      if (!activePayload || !activePath) return;
+      if (!activePayload || !activePath || activeVirtual) return;
       const maximum = element.scrollHeight - element.clientHeight;
       rememberPosition(activePath, maximum > 0 ? element.scrollTop / maximum : 0, activePayload.modifiedAt);
     }, 500);
@@ -347,13 +574,17 @@ export function initPositionTracking(): void {
 }
 
 export function resetDocumentForTest(): void {
+  destroyVirtualizer();
   latestRequestId = 0;
   activePayload = null;
   activePath = null;
+  activeDisplayPath = '';
+  activeVirtual = false;
   activeLoadRequestId = null;
   activeWatchSessionId = null;
   watchGeneration = 0;
   watcherInitialized = false;
+  interactionsBound = false;
   documentPaths.clear();
   renderedListeners.clear();
   loadedListeners.clear();

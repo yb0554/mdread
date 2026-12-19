@@ -1,0 +1,41 @@
+{
+  "profileMultipliers": {
+    "local": 1,
+    "ci": 2.5
+  },
+  "maxMountedChunks": 18,
+  "fixtures": {
+    "small": {
+      "firstPaintMs": 400,
+      "loadWallMs": 600,
+      "jumpMs": 250,
+      "findWallMs": 250,
+      "scrollP95Ms": 40,
+      "mainHeapMb": 80
+    },
+    "medium": {
+      "firstPaintMs": 1500,
+      "loadWallMs": 2000,
+      "jumpMs": 400,
+      "findWallMs": 500,
+      "scrollP95Ms": 40,
+      "mainHeapMb": 150
+    },
+    "large": {
+      "firstPaintMs": 9000,
+      "loadWallMs": 10000,
+      "jumpMs": 800,
+      "findWallMs": 1500,
+      "scrollP95Ms": 50,
+      "mainHeapMb": 300
+    },
+    "million-lines": {
+      "firstPaintMs": 4000,
+      "loadWallMs": 5000,
+      "jumpMs": 800,
+      "findWallMs": 1500,
+      "scrollP95Ms": 50,
+      "mainHeapMb": 250
+    }
+  }
+}
